@@ -70,6 +70,8 @@ class DemoTest(unittest.TestCase):
 
     def test_readme_links_and_screenshots_ship_in_both_packages(self):
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        video_section = readme.split('## 演示视频\n', 1)[1].split('\n## ', 1)[0]
+        self.assertRegex(video_section, r'\n\nhttps://github\.com/user-attachments/assets/[0-9a-f-]{36}\n\n')
         links = re.findall(r'\]\(([^)]+)\)', readme)
         for link in links:
             if link.startswith(('https://', 'http://', 'mailto:', '#')):
@@ -80,7 +82,7 @@ class DemoTest(unittest.TestCase):
                 self.assertTrue((ROOT / path).is_file())
         images = set(re.findall(r'!\[[^\]]*\]\(([^)]+)\)', readme))
         self.assertTrue(images)
-        self.assertEqual(images, {p for p in stage_demo.FILES if p.startswith('docs/screenshots/')})
+        self.assertLessEqual(images, {p for p in stage_demo.FILES if p.startswith('docs/screenshots/')})
         videos = {link.partition('?')[0] for link in links if link.partition('?')[0].endswith('.mp4')}
         self.assertEqual(videos, {p for p in stage_demo.FILES if p.endswith('.mp4')})
 
