@@ -1,0 +1,2 @@
+/data/*.sqlite.xz export-ignore
+/data/demo.json text eol=lf

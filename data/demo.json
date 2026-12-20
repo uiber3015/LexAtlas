@@ -1,0 +1,126 @@
+{
+  "instrument": [
+    [
+      "cn-company",
+      "cn",
+      "中华人民共和国公司法",
+      "zh",
+      "官方来源：http://www.npc.gov.cn/npc/c2/c30834/202312/t20231229_433999.html；上游取得：2026-10-28 至 2026-11-03（来源页面）；本地压缩包 china-law.tar.gz sha256 942f0c9e49d32073…；本地快照：2026-11-21；许可：中国人大网（npc.gov.cn）未声明再利用许可；著作权法第 5 条：法律、法规等官方文件不适用本法",
+      "http://www.npc.gov.cn/npc/c2/c30834/202312/t20231229_433999.html",
+      "upstream:2;2018-10-26..2024-07-01",
+      "2024-07-01",
+      "2026-10-28 至 2026-11-03（来源页面）"
+    ],
+    [
+      "vn-enterprise",
+      "vn",
+      "Luật Doanh nghiệp (Luật số 59/2020/QH14)",
+      "vi",
+      "官方来源：https://vbpl.vn/van-ban/chi-tiet/luat-doanh-nghiep-so-59-2020-qh14--142881；上游：lexifina/vietnam-law 提交 fdbedd7aa5；上游取得：2026-11-02；本地快照：2026-11-21；许可：vbpl.vn / congbao.chinhphu.vn；越南知识产权法第 15 条第 2 款：规范性法律文件不属著作权保护对象",
+      "https://vbpl.vn/van-ban/chi-tiet/luat-doanh-nghiep-so-59-2020-qh14--142881",
+      "upstream:3;2021-01-01..2025-07-01",
+      "2025-07-01",
+      "2026-11-02"
+    ]
+  ],
+  "provision": [
+    [
+      "cn-company-4",
+      "cn-company",
+      4,
+      "第四条",
+      "有限责任公司的股东以其认缴的出资额为限对公司承担责任；股份有限公司的股东以其认购的股份为限对公司承担责任。\n\n公司股东对公司依法享有资产收益、参与重大决策和选择管理者等权利。",
+      "b01557ef6f9f3ad4e4db32c6f914a654e775b62bd8125ce410db4ef5e68a8b13"
+    ],
+    [
+      "cn-company-59",
+      "cn-company",
+      59,
+      "第五十九条",
+      "股东会行使下列职权：\n\n（一）选举和更换董事、监事，决定有关董事、监事的报酬事项；\n\n（二）审议批准董事会的报告；\n\n（三）审议批准监事会的报告；\n\n（四）审议批准公司的利润分配方案和弥补亏损方案；\n\n（五）对公司增加或者减少注册资本作出决议；\n\n（六）对发行公司债券作出决议；\n\n（七）对公司合并、分立、解散、清算或者变更公司形式作出决议；\n\n（八）修改公司章程；\n\n（九）公司章程规定的其他职权。\n\n股东会可以授权董事会对发行公司债券作出决议。\n\n对本条第一款所列事项股东以书面形式一致表示同意的，可以不召开股东会会议，直接作出决定，并由全体股东在决定文件上签名或者盖章。",
+      "db30bc54e8ad4b6719ff4593cc84468744c1c7f1468a24ec5de030a487b0763a"
+    ],
+    [
+      "cn-company-66",
+      "cn-company",
+      66,
+      "第六十六条",
+      "股东会的议事方式和表决程序，除本法有规定的外，由公司章程规定。\n\n股东会作出决议，应当经代表过半数表决权的股东通过。\n\n股东会作出修改公司章程、增加或者减少注册资本的决议，以及公司合并、分立、解散或者变更公司形式的决议，应当经代表三分之二以上表决权的股东通过。",
+      "4596c0b95bcb7976b9c5b41672bc72cf637b38f93c0ad72f3002c1dbdb2d21f1"
+    ],
+    [
+      "cn-company-67",
+      "cn-company",
+      67,
+      "第六十七条",
+      "有限责任公司设董事会，本法第七十五条另有规定的除外。\n\n董事会行使下列职权：\n\n（一）召集股东会会议，并向股东会报告工作；\n\n（二）执行股东会的决议；\n\n（三）决定公司的经营计划和投资方案；\n\n（四）制订公司的利润分配方案和弥补亏损方案；\n\n（五）制订公司增加或者减少注册资本以及发行公司债券的方案；\n\n（六）制订公司合并、分立、解散或者变更公司形式的方案；\n\n（七）决定公司内部管理机构的设置；\n\n（八）决定聘任或者解聘公司经理及其报酬事项，并根据经理的提名决定聘任或者解聘公司副经理、财务负责人及其报酬事项；\n\n（九）制定公司的基本管理制度；\n\n（十）公司章程规定或者股东会授予的其他职权。\n\n公司章程对董事会职权的限制不得对抗善意相对人。",
+      "1873c36e51e04dcc3cb5f2e1a94570ca01aa974ebb61d176954d246376b2aae9"
+    ],
+    [
+      "vn-enterprise-46",
+      "vn-enterprise",
+      46,
+      "Điều 46. Công ty trách nhiệm hữu hạn hai thành viên trở lên",
+      "1. Công ty trách nhiệm hữu hạn hai thành viên trở lên là doanh nghiệp có từ 02 đến 50 thành viên là tổ chức, cá nhân. Thành viên chịu trách nhiệm về các khoản nợ và nghĩa vụ tài sản khác của doanh nghiệp trong phạm vi số vốn đã góp vào doanh nghiệp, trừ trường hợp quy định tại khoản 4 Điều 47 của Luật này. Phần vốn góp của thành viên chỉ được chuyển nhượng theo quy định tại các điều 51, 52 và 53 của Luật này.\n2. Công ty trách nhiệm hữu hạn hai thành viên trở lên có tư cách pháp nhân kể từ ngày được cấp Giấy chứng nhận đăng ký doanh nghiệp.\n3. Công ty trách nhiệm hữu hạn hai thành viên trở lên không được phát hành cổ phần, trừ trường hợp để chuyển đổi thành công ty cổ phần.\n4. Công ty trách nhiệm hữu hạn hai thành viên trở lên được phát hành trái phiếu theo quy định của Luật này và quy định khác của pháp luật có liên quan; việc phát hành trái phiếu riêng lẻ phải tuân thủ quy định tại Điều 128 và Điều 129 của Luật này.",
+      "1b92523506c90aeec9d1f5d37c5f08b21e0d272f01fe9fda91c252b6560dad48"
+    ],
+    [
+      "vn-enterprise-47",
+      "vn-enterprise",
+      47,
+      "Điều 47. Góp vốn thành lập công ty và cấp giấy chứng nhận phần vốn góp",
+      "1. Vốn điều lệ của công ty trách nhiệm hữu hạn hai thành viên trở lên khi đăng ký thành lập doanh nghiệp là tổng giá trị phần vốn góp của các thành viên cam kết góp và ghi trong Điều lệ công ty.\n2. Thành viên phải góp vốn cho công ty đủ và đúng loại tài sản đã cam kết khi đăng ký thành lập doanh nghiệp trong thời hạn 90 ngày kể từ ngày được cấp Giấy chứng nhận đăng ký doanh nghiệp, không kể thời gian vận chuyển, nhập khẩu tài sản góp vốn, thực hiện thủ tục hành chính để chuyển quyền sở hữu tài sản. Trong thời hạn này, thành viên có các quyền và nghĩa vụ tương ứng với tỷ lệ phần vốn góp đã cam kết. Thành viên công ty chỉ được góp vốn cho công ty bằng loại tài sản khác với tài sản đã cam kết nếu được sự tán thành của trên 50% số thành viên còn lại.\n3. Sau thời hạn quy định tại khoản 2 Điều này mà vẫn có thành viên chưa góp vốn hoặc chưa góp đủ phần vốn góp đã cam kết thì được xử lý như sau:\na) Thành viên chưa góp vốn theo cam kết đương nhiên không còn là thành viên của công ty;\nb) Thành viên chưa góp đủ phần vốn góp đã cam kết có các quyền tương ứng với phần vốn góp đã góp;\nc) Phần vốn góp chưa góp của các thành viên được chào bán theo nghị quyết, quyết định của Hội đồng thành viên.\n4. Trường hợp có thành viên chưa góp vốn hoặc chưa góp đủ số vốn đã cam kết, công ty phải đăng ký thay đổi vốn điều lệ, tỷ lệ phần vốn góp của các thành viên bằng số vốn đã góp trong thời hạn 30 ngày kể từ ngày cuối cùng phải góp đủ phần vốn góp theo quy định tại khoản 2 Điều này. Các thành viên chưa góp vốn hoặc chưa góp đủ số vốn đã cam kết phải chịu trách nhiệm tương ứng với tỷ lệ phần vốn góp đã cam kết đối với các nghĩa vụ tài chính của công ty phát sinh trong thời gian trước ngày công ty đăng ký thay đổi vốn điều lệ và tỷ lệ phần vốn góp của thành viên.\n5. Trừ trường hợp quy định tại khoản 2 Điều này, người góp vốn trở thành thành viên của công ty kể từ thời điểm đã thanh toán phần vốn góp và những thông tin về người góp vốn quy định tại các điểm b, c và đ khoản 2 Điều 48 của Luật này được ghi đầy đủ vào sổ đăng ký thành viên. Tại thời điểm góp đủ phần vốn góp, công ty phải cấp giấy chứng nhận phần vốn góp cho thành viên tương ứng với giá trị phần vốn đã góp.\n6. Giấy chứng nhận phần vốn góp phải bao gồm các nội dung chủ yếu sau đây:\na) Tên, mã số doanh nghiệp, địa chỉ trụ sở chính của công ty;\nb) Vốn điều lệ của công ty;\nc) Họ, tên, địa chỉ liên lạc, quốc tịch, số giấy tờ pháp lý của cá nhân đối với thành viên là cá nhân; tên, mã số doanh nghiệp hoặc số giấy tờ pháp lý của tổ chức, địa chỉ trụ sở chính đối với thành viên là tổ chức;\nd) Phần vốn góp, tỷ lệ phần vốn góp của thành viên;\nđ) Số và ngày cấp giấy chứng nhận phần vốn góp;\ne) Họ, tên, chữ ký của người đại diện theo pháp luật của công ty.\n7. Trường hợp giấy chứng nhận phần vốn góp bị mất, bị hư hỏng hoặc bị hủy hoại dưới hình thức khác, thành viên được công ty cấp lại giấy chứng nhận phần vốn góp theo trình tự, thủ tục quy định tại Điều lệ công ty.",
+      "457fe047fd460dfc106dbf1db05358cfcd9aa680501d172f99cc6311a8a5ce4b"
+    ],
+    [
+      "vn-enterprise-59",
+      "vn-enterprise",
+      59,
+      "Điều 59. Nghị quyết, quyết định của Hội đồng thành viên",
+      "1. Hội đồng thành viên thông qua nghị quyết, quyết định thuộc thẩm quyền bằng biểu quyết tại cuộc họp, lấy ý kiến bằng văn bản hoặc hình thức khác do Điều lệ công ty quy định.\n2. Trường hợp Điều lệ công ty không có quy định khác thì nghị quyết, quyết định về các vấn đề sau đây phải được thông qua bằng biểu quyết tại cuộc họp Hội đồng thành viên:\na) Sửa đổi, bổ sung nội dung Điều lệ công ty;\nb) Quyết định phương hướng phát triển công ty;\nc) Bầu, miễn nhiệm, bãi nhiệm Chủ tịch Hội đồng thành viên; bổ nhiệm, miễn nhiệm, bãi nhiệm Giám đốc hoặc Tổng giám đốc;\nd) Thông qua báo cáo tài chính hằng năm;\nđ) Tổ chức lại, giải thể công ty.\n3. Trường hợp Điều lệ công ty không có quy định một tỷ lệ khác, nghị quyết, quyết định của Hội đồng thành viên được thông qua tại cuộc họp trong trường hợp sau đây:\na) Được các thành viên dự họp sở hữu từ 65% tổng số vốn góp của tất cả thành viên dự họp trở lên tán thành, trừ trường hợp quy định tại điểm b khoản này;\nb) Được các thành viên dự họp sở hữu từ 75% tổng số vốn góp của tất cả thành viên dự họp trở lên tán thành đối với nghị quyết, quyết định bán tài sản có giá trị từ 50% tổng giá trị tài sản trở lên được ghi trong báo cáo tài chính gần nhất của công ty hoặc một tỷ lệ hoặc giá trị khác nhỏ hơn quy định tại Điều lệ công ty; sửa đổi, bổ sung Điều lệ công ty; tổ chức lại, giải thể công ty.\n4. Thành viên được coi là tham dự và biểu quyết tại cuộc họp Hội đồng thành viên trong trường hợp sau đây:\na) Tham dự và biểu quyết trực tiếp tại cuộc họp;\nb) Ủy quyền cho người khác tham dự và biểu quyết tại cuộc họp;\nc) Tham dự và biểu quyết thông qua cuộc họp trực tuyến, bỏ phiếu điện tử hoặc hình thức điện tử khác;\nd) Gửi phiếu biểu quyết đến cuộc họp thông qua thư, fax, thư điện tử.\n5. Nghị quyết, quyết định của Hội đồng thành viên được thông qua dưới hình thức lấy ý kiến bằng văn bản khi được số thành viên sở hữu từ 65% vốn điều lệ trở lên tán thành; tỷ lệ cụ thể do Điều lệ công ty quy định.",
+      "21ff2cb7afd99008375773f6e8da7df8331c66ea1940e6c7a2da8e4989971226"
+    ],
+    [
+      "vn-enterprise-138",
+      "vn-enterprise",
+      138,
+      "Điều 138. Quyền và nghĩa vụ của Đại hội đồng cổ đông",
+      "1. Đại hội đồng cổ đông gồm tất cả cổ đông có quyền biểu quyết, là cơ quan quyết định cao nhất của công ty cổ phần.\n2. Đại hội đồng cổ đông có quyền và nghĩa vụ sau đây:\na) Thông qua định hướng phát triển của công ty;\nb) Quyết định loại cổ phần và tổng số cổ phần của từng loại được quyền chào bán; quyết định mức cổ tức hằng năm của từng loại cổ phần;\nc) Bầu, miễn nhiệm, bãi nhiệm thành viên Hội đồng quản trị, Kiểm soát viên;\nd) Quyết định đầu tư hoặc bán số tài sản có giá trị từ 35% tổng giá trị tài sản trở lên được ghi trong báo cáo tài chính gần nhất của công ty, trừ trường hợp Điều lệ công ty quy định một tỷ lệ hoặc một giá trị khác;\nđ) Quyết định sửa đổi, bổ sung Điều lệ công ty;\ne) Thông qua báo cáo tài chính hằng năm;\ng) Quyết định mua lại trên 10% tổng số cổ phần đã bán của mỗi loại;\nh) Xem xét, xử lý vi phạm của thành viên Hội đồng quản trị, Kiểm soát viên gây thiệt hại cho công ty và cổ đông công ty;\ni) Quyết định tổ chức lại, giải thể công ty;\nk) Quyết định ngân sách hoặc tổng mức thù lao, thưởng và lợi ích khác cho Hội đồng quản trị, Ban kiểm soát;\nl) Phê duyệt quy chế quản trị nội bộ; quy chế hoạt động Hội đồng quản trị, Ban kiểm soát;\nm) Phê duyệt danh sách công ty kiểm toán độc lập; quyết định công ty kiểm toán độc lập thực hiện kiểm tra hoạt động của công ty, bãi miễn kiểm toán viên độc lập khi xét thấy cần thiết;\nn) Quyền và nghĩa vụ khác theo quy định của Luật này và Điều lệ công ty.",
+      "3b331db050cc203159ed87011ff73c743f418c9e7e4a8e1f99f70ec097ce6b0d"
+    ],
+    [
+      "vn-enterprise-153",
+      "vn-enterprise",
+      153,
+      "Điều 153. Hội đồng quản trị",
+      "1. Hội đồng quản trị là cơ quan quản lý công ty, có toàn quyền nhân danh công ty để quyết định, thực hiện quyền và nghĩa vụ của công ty, trừ các quyền và nghĩa vụ thuộc thẩm quyền của Đại hội đồng cổ đông.\n2. Hội đồng quản trị có quyền và nghĩa vụ sau đây:\na) Quyết định chiến lược, kế hoạch phát triển trung hạn và kế hoạch kinh doanh hằng năm của công ty;\nb) Kiến nghị loại cổ phần và tổng số cổ phần được quyền chào bán của từng loại;\nc) Quyết định bán cổ phần chưa bán trong phạm vi số cổ phần được quyền chào bán của từng loại; quyết định huy động thêm vốn theo hình thức khác;\nd) Quyết định giá bán cổ phần và trái phiếu của công ty;\nđ) Quyết định mua lại cổ phần theo quy định tại khoản 1 và khoản 2 Điều 133 của Luật này;\ne) Quyết định phương án đầu tư và dự án đầu tư trong thẩm quyền và giới hạn theo quy định của pháp luật;\ng) Quyết định giải pháp phát triển thị trường, tiếp thị và công nghệ;\nh) Thông qua hợp đồng mua, bán, vay, cho vay và hợp đồng, giao dịch khác có giá trị từ 35% tổng giá trị tài sản trở lên được ghi trong báo cáo tài chính gần nhất của công ty, trừ trường hợp Điều lệ công ty có quy định tỷ lệ hoặc giá trị khác và hợp đồng, giao dịch thuộc thẩm quyền quyết định của Đại hội đồng cổ đông theo quy định tại điểm d khoản 2 Điều 138, khoản 1 và khoản 3 Điều 167 của Luật này;\ni) Bầu, miễn nhiệm, bãi nhiệm Chủ tịch Hội đồng quản trị; bổ nhiệm, miễn nhiệm, ký kết hợp đồng, chấm dứt hợp đồng đối với Giám đốc hoặc Tổng giám đốc và người quản lý quan trọng khác do Điều lệ công ty quy định; quyết định tiền lương, thù lao, thưởng và lợi ích khác của những người quản lý đó; cử người đại diện theo ủy quyền tham gia Hội đồng thành viên hoặc Đại hội đồng cổ đông ở công ty khác, quyết định mức thù lao và quyền lợi khác của những người đó;\nk) Giám sát, chỉ đạo Giám đốc hoặc Tổng giám đốc và người quản lý khác trong điều hành công việc kinh doanh hằng ngày của công ty;\nl) Quyết định cơ cấu tổ chức, quy chế quản lý nội bộ của công ty, quyết định thành lập công ty con, chi nhánh, văn phòng đại diện và việc góp vốn, mua cổ phần của doanh nghiệp khác;\nm) Duyệt chương trình, nội dung tài liệu phục vụ họp Đại hội đồng cổ đông, triệu tập họp Đại hội đồng cổ đông hoặc lấy ý kiến để Đại hội đồng cổ đông thông qua nghị quyết;\nn) Trình báo cáo tài chính hằng năm lên Đại hội đồng cổ đông;\no) Kiến nghị mức cổ tức được trả; quyết định thời hạn và thủ tục trả cổ tức hoặc xử lý lỗ phát sinh trong quá trình kinh doanh;\np) Kiến nghị việc tổ chức lại, giải thể công ty; yêu cầu phá sản công ty;\nq) Quyền và nghĩa vụ khác theo quy định của Luật này và Điều lệ công ty.\n3. Hội đồng quản trị thông qua nghị quyết, quyết định bằng biểu quyết tại cuộc họp, lấy ý kiến bằng văn bản hoặc hình thức khác do Điều lệ công ty quy định. Mỗi thành viên Hội đồng quản trị có một phiếu biểu quyết.\n4. Trường hợp nghị quyết, quyết định do Hội đồng quản trị thông qua trái với quy định của pháp luật, nghị quyết Đại hội đồng cổ đông, Điều lệ công ty gây thiệt hại cho công ty thì các thành viên tán thành thông qua nghị quyết, quyết định đó phải cùng liên đới chịu trách nhiệm cá nhân về nghị quyết, quyết định đó và phải đền bù thiệt hại cho công ty; thành viên phản đối thông qua nghị quyết, quyết định nói trên được miễn trừ trách nhiệm. Trường hợp này, cổ đông của công ty có quyền yêu cầu Tòa án đình chỉ thực hiện hoặc hủy bỏ nghị quyết, quyết định nói trên.",
+      "fae33562076d231d66031488b614448cfda97604adff6a10b24a19392e0438a4"
+    ]
+  ],
+  "question": [
+    [
+      "q5",
+      "股东会和董事会分别有权决定哪些事项？",
+      "[\"董事会\", \"股东会\", \"经理\", \"解散\"]",
+      "[\"Hội đồng quản trị\", \"Đại hội đồng cổ đông\", \"Giám đốc\", \"giải thể\"]",
+      "[\"cn-company\"]",
+      "[\"vn-enterprise\"]"
+    ],
+    [
+      "q15",
+      "股东会通过决议，法律要求多少表决权同意？",
+      "[\"股东会\", \"表决权\", \"过半数\"]",
+      "[\"điều kiện tiến hành họp\", \"nghị quyết\", \"biểu quyết\"]",
+      "[\"cn-company\"]",
+      "[\"vn-enterprise\"]"
+    ],
+    [
+      "q29",
+      "有限责任公司的股东对公司债务的责任，是否以其出资额或所持股份为限？",
+      "[\"以其认缴的出资额为限\", \"以其认购的股份为限\"]",
+      "[\"trong phạm vi số vốn\"]",
+      "[\"cn-company\"]",
+      "[\"vn-enterprise\"]"
+    ]
+  ]
+}
