@@ -74,7 +74,7 @@ class DemoTest(unittest.TestCase):
         for link in links:
             if link.startswith(('https://', 'http://', 'mailto:', '#')):
                 continue
-            path = link.partition('#')[0]
+            path = link.partition('#')[0].partition('?')[0]
             with self.subTest(path=path):
                 self.assertIn(path, stage_demo.FILES)
                 self.assertTrue((ROOT / path).is_file())
