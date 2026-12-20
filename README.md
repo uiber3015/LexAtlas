@@ -18,6 +18,7 @@ LexAtlas 是一款在本机运行的跨法域商事法律研究工具。企业�
 
 https://github.com/uiber3015/LexAtlas/blob/main/docs/video/LexAtlas-demo-online.mp4
 
+
 [下载视频](docs/video/LexAtlas-demo-online.mp4?raw=true) · [高清原片](docs/video/LexAtlas-demo-1080p.mp4?raw=true) · [中文字幕](docs/video/LexAtlas-demo.zh-CN.srt?raw=true)
 
 ## 运行
