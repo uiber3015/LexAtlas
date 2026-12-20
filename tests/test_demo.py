@@ -81,6 +81,15 @@ class DemoTest(unittest.TestCase):
         images = set(re.findall(r'!\[[^\]]*\]\(([^)]+)\)', readme))
         self.assertTrue(images)
         self.assertEqual(images, {p for p in stage_demo.FILES if p.startswith('docs/screenshots/')})
+        videos = {link.partition('?')[0] for link in links if link.partition('?')[0].endswith('.mp4')}
+        self.assertEqual(videos, {p for p in stage_demo.FILES if p.endswith('.mp4')})
+
+    def test_video_variants_include_hd_and_under_10_mb_copy(self):
+        hd = ROOT / 'docs/video/LexAtlas-demo-1080p.mp4'
+        online = ROOT / 'docs/video/LexAtlas-demo-online.mp4'
+        self.assertGreater(online.stat().st_size, 0)
+        self.assertLess(online.stat().st_size, 10_000_000)
+        self.assertGreater(hd.stat().st_size, online.stat().st_size)
 
     def test_source_package_includes_public_tests_but_not_private_files(self):
         for name in (*stage_demo.SOURCE_FILES, 'tests/private.py', 'tools/annotate/internal.py',

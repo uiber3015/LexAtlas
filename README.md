@@ -14,13 +14,13 @@ LexAtlas 是一款在本机运行的跨法域商事法律研究工具。企业�
 
 ## 演示视频
 
-**3 分 10 秒 · 1080p · 中文配音与字幕。** 从越南子公司的内部审批问题开始，演示检索、中越条文对照、原文核对和研究草稿导出。
+**3 分 10 秒 · 中文配音与字幕 · 轻量与高清双版本。** 从越南子公司的内部审批问题开始，演示检索、中越条文对照、原文核对和研究草稿导出。
 
-[![点击封面打开或下载 LexAtlas 演示视频](docs/screenshots/video-cover.png)](docs/video/LexAtlas-demo-1080p.mp4?raw=true)
+[![点击封面获取 LexAtlas 轻量版演示视频](docs/screenshots/video-cover.png)](docs/video/LexAtlas-demo-online.mp4?raw=true)
 
-[打开 / 下载演示视频（约 49 MiB）](docs/video/LexAtlas-demo-1080p.mp4?raw=true) · [下载中文字幕](docs/video/LexAtlas-demo.zh-CN.srt?raw=true)
+[下载轻量版（720p，小于 10 MB）](docs/video/LexAtlas-demo-online.mp4?raw=true) · [下载高清版（1080p，约 49 MiB）](docs/video/LexAtlas-demo-1080p.mp4?raw=true) · [下载中文字幕](docs/video/LexAtlas-demo.zh-CN.srt?raw=true)
 
-点击封面或上方链接获取成片。若浏览器直接下载，请下载后播放。视频不包含在网页应用中，运行应用不需要它。
+两版均保留完整内容、中文配音和画面字幕。轻量版方便快速获取，高清版适合大屏观看与细节查看。运行应用无需下载视频。
 
 ## 运行
 
