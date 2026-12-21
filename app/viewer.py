@@ -4499,8 +4499,8 @@ class Handler(BaseHTTPRequestHandler):
             conn = db()
             mode = "read" if path == "/read" or path.startswith("/read/") else "review" if path == "/review" or path.startswith("/review/") else "show"
             rest = path[len("/" + mode):] if mode in ("read", "review") else path
-            if path == "/":
-                self._send(landing(conn).encode("utf-8"))
+            if path in ("/", "/en", "/en/"):
+                self._send(landing(conn, english=path != "/").encode("utf-8"))
             elif path == "/workspace" or rest in ("", "/"):
                 self._send(home(conn, mode, query))
             elif path == "/library":

@@ -1957,6 +1957,13 @@ class HTTPTest(Fixture):
         self.assertEqual(status, 200)
         self.assertIn("跨法域商事法律对照", text)
         self.assertIn('href="/workspace"', text)
+        self.assertIn('class="lg-language" href="/en"', text)
+        for path in ("/en", "/en/"):
+            status, _, english = self.request("GET", path)
+            self.assertEqual(status, 200)
+            self.assertIn('<html lang="en">', english)
+            self.assertIn('class="lg-language" href="/"', english)
+            self.assertIn('href="/workspace"', english)
         status, _, text = self.request("GET", "/workspace")
         self.assertEqual(status, 200)
         self.assertIn("同一个问题，看清不同法域的规定。", text)

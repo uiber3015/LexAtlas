@@ -1,0 +1,183 @@
+1
+00:00:00,500 --> 00:00:06,098
+A Chinese manufacturer is buying a production line for its subsidiary in Vietnam.
+
+2
+00:00:06,203 --> 00:00:08,411
+Headquarters has approved the budget.
+
+3
+00:00:08,515 --> 00:00:10,967
+But can the local team sign the contract?
+
+4
+00:00:13,133 --> 00:00:16,961
+To find out, the legal team checks who can approve the purchase
+
+5
+00:00:16,996 --> 00:00:19,439
+and who can sign for the subsidiary.
+
+6
+00:00:19,543 --> 00:00:22,963
+The answer may depend on its company type and charter.
+
+7
+00:00:26,033 --> 00:00:28,694
+Finding a provision is only the start.
+
+8
+00:00:28,798 --> 00:00:32,615
+The next reviewer needs the wording in the original language,
+
+9
+00:00:32,650 --> 00:00:36,932
+the applicable version, and a clear note on what remains open.
+
+10
+00:00:39,533 --> 00:00:43,685
+LexAtlas organizes materials around a business question.
+
+11
+00:00:43,789 --> 00:00:48,650
+You can compare excerpts across jurisdictions, follow them back to the text,
+
+12
+00:00:48,685 --> 00:00:51,434
+and keep the scope and gaps with your draft.
+
+13
+00:00:53,400 --> 00:00:57,004
+The homepage and guide on GitHub are available in English.
+
+14
+00:00:57,108 --> 00:01:00,950
+For this walkthrough, we’ll use the Chinese research workspace.
+
+15
+00:01:01,054 --> 00:01:04,518
+The legal texts stay in their original languages.
+
+16
+00:01:07,033 --> 00:01:08,815
+In China and Vietnam,
+
+17
+00:01:08,850 --> 00:01:11,928
+which matters are decided by the shareholders’ meeting,
+
+18
+00:01:11,963 --> 00:01:14,184
+and which by the board of directors?
+
+19
+00:01:16,900 --> 00:01:20,857
+Here we record limited liability company and the research date.
+
+20
+00:01:20,949 --> 00:01:23,339
+Those details travel with the draft.
+
+21
+00:01:23,432 --> 00:01:27,824
+They don’t automatically filter the law by applicability or version.
+
+22
+00:01:29,167 --> 00:01:33,533
+The Vietnamese excerpts shown here concern joint-stock companies.
+
+23
+00:01:33,637 --> 00:01:36,524
+For a Vietnamese limited liability company,
+
+24
+00:01:36,559 --> 00:01:38,919
+the approval rules still need checking.
+
+25
+00:01:41,567 --> 00:01:44,972
+Open China’s Company Law, Article 59.
+
+26
+00:01:45,066 --> 00:01:48,980
+The highlight shows where the excerpt appears in the full provision.
+
+27
+00:01:49,074 --> 00:01:51,323
+Check the official version separately.
+
+28
+00:01:52,667 --> 00:01:55,592
+Save useful excerpts in the research folder.
+
+29
+00:01:55,688 --> 00:01:59,178
+It keeps your original question and the conditions you entered.
+
+30
+00:01:59,274 --> 00:02:02,354
+Note what the next reviewer still needs to check.
+
+31
+00:02:03,700 --> 00:02:06,554
+Export the selection as Markdown or JSON.
+
+32
+00:02:06,642 --> 00:02:09,799
+Send the draft to local counsel with the open questions,
+
+33
+00:02:09,834 --> 00:02:12,962
+including what the subsidiary’s charter requires.
+
+34
+00:02:14,300 --> 00:02:17,363
+The map helps you move from a law to its provisions
+
+35
+00:02:17,398 --> 00:02:20,044
+and the research questions they’re linked to.
+
+36
+00:02:20,148 --> 00:02:23,655
+A line on the map doesn’t establish legal equivalence.
+
+37
+00:02:25,400 --> 00:02:29,958
+The local skill also lets an agent retrieve excerpts and check citations.
+
+38
+00:02:30,062 --> 00:02:33,905
+The setup guide shows how to use it with the same materials.
+
+39
+00:02:35,933 --> 00:02:41,266
+The public demo includes two laws, nine excerpts and three research questions
+
+40
+00:02:41,301 --> 00:02:43,085
+from China and Vietnam.
+
+41
+00:02:43,181 --> 00:02:48,121
+It’s designed to show the research workflow. It doesn’t include case law.
+
+42
+00:02:49,467 --> 00:02:54,256
+For the purchasing team, the draft makes it easy to see which provisions were checked
+
+43
+00:02:54,291 --> 00:02:55,926
+and what still needs work.
+
+44
+00:02:56,030 --> 00:02:59,211
+Have local counsel review it before making the decision.
+
+45
+00:03:01,667 --> 00:03:05,245
+You’ll find the demo, source code and setup instructions on GitHub.
+
+46
+00:03:05,349 --> 00:03:08,537
+If you try LexAtlas, we’d like to hear how you used it.

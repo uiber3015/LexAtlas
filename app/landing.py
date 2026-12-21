@@ -24,7 +24,20 @@ def _esc(value: object) -> str:
     return html.escape(str(value), quote=True)
 
 
-def landing(conn: sqlite3.Connection) -> str:
+ENGLISH_TASKS = {
+    "q5": ("Decision-making authority", "What does the shareholders’ meeting decide, and what does the board decide?",
+           "Find the provisions that allocate authority before submitting a proposal."),
+    "q15": ("Shareholder voting", "What are the quorum and voting requirements?",
+            "Identify the provisions governing attendance and votes."),
+    "q17": ("Related-party transactions", "Who approves transactions involving directors or executives?",
+            "Find the approval rules for transactions between the company and its officers."),
+    "q21": ("Representation and signing", "Who can represent the company and sign on its behalf?",
+            "Find the rules on authority and the consequences of acting on the company’s behalf."),
+}
+ENGLISH_COUNTRIES = ("China", "South Korea", "India", "Saudi Arabia", "Myanmar", "Thailand", "Vietnam")
+
+
+def landing(conn: sqlite3.Connection, *, english: bool = False) -> str:
     """Return complete HTML using SELECTs only; do not close or mutate conn."""
     jurisdictions, instruments = conn.execute(
         "SELECT count(DISTINCT jurisdiction), count(*) FROM instrument"
@@ -47,29 +60,44 @@ def landing(conn: sqlite3.Connection) -> str:
     if conn.execute("SELECT 1 FROM instrument i JOIN provision p ON p.instrument_id = i.id "
                     "WHERE i.jurisdiction = 'vn' LIMIT 1").fetchone():
         scenes.append(("library", "/realm/vn", "设立越南子公司，要查哪些法规？", "浏览越南法规"))
+    if english:
+        scene_copy = {
+            "compare": ("Are shareholders liable for company debts?", "Open the comparison") if has_sample
+                       else ("From a research question to source material", "Open the workspace"),
+            "article": ("Check the original wording on shareholder liability", "Open Article 4"),
+            "library": ("Which laws should you consult when setting up a Vietnamese subsidiary?", "Browse Vietnamese laws"),
+        }
+        scenes = [(kind, href, *scene_copy[kind]) for kind, href, _, _ in scenes]
+    loading = "Loading workspace preview…" if english else "正在加载工作台预览…"
+    scene_label = "Scene" if english else "场景"
+    scene_colon = ": " if english else "："
     slides = "".join(
         f'<div class="lg-slide lg-slide-{kind}" id="scene-{index}" role="group" aria-label="{index} / {len(scenes)}">'
         '<div class="lg-screen" aria-hidden="true" inert><div class="lg-screen-frame">'
-        '<span>正在加载工作台预览…</span></div></div>'
+        f'<span>{loading}</span></div></div>'
         f'<a class="lg-scene-link" href="{href}" draggable="false"><strong>{title}</strong>'
         f'<span>{action} <span aria-hidden="true">↗</span></span></a></div>'
         for index, (kind, href, title, action) in enumerate(scenes, 1)
     )
     pagination = "".join(
-        f'<button type="button" aria-controls="scene-{index}" aria-label="场景 {index}：{title}"></button>'
+        f'<button type="button" aria-controls="scene-{index}" aria-label="{scene_label} {index}{scene_colon}{_esc(title)}"></button>'
         for index, (_, _, title, _) in enumerate(scenes, 1)
     )
     comparison_count = _esc(len(QUESTION_JURISDICTIONS))
-    statistics = "".join(
-        f'<div class="lg-stat"><dt><span data-count="{_esc(key)}">{_esc(format(int(value), ","))}</span>'
-        f'<span class="lg-stat-unit">{_esc(unit)}</span></dt><dd>{_esc(label)}</dd></div>'
-        for key, value, unit, label in (
-            ("jurisdictions", jurisdictions, "个法域", "原文资料收录"),
-            ("instruments", instruments, "份文件", "法律文件"),
-            ("provisions", provisions, "条记录", "可定位的原文"),
-            ("questions", questions, "个问题", "已整理的问题入口"),
-        )
+    stats = (
+        ("jurisdictions", jurisdictions, "个法域", "原文资料收录", "Jurisdictions with source texts"),
+        ("instruments", instruments, "份文件", "法律文件", "Legal instruments"),
+        ("provisions", provisions, "条记录", "可定位的原文", "Source text records"),
+        ("questions", questions, "个问题", "已整理的问题入口", "Research questions"),
     )
+    statistics = "".join(
+        f'<div class="lg-stat"><dt><span data-count="{key}">{value:,}</span>'
+        f'<span class="lg-stat-unit">{unit if not english else ""}</span></dt>'
+        f'<dd>{label_en if english else label_zh}</dd></div>'
+        for key, value, unit, label_zh, label_en in stats
+    )
+    if english:
+        return _english_landing(slides, pagination, statistics, sample_href, question_texts)
     task_links = "".join(
         f'<a class="lg-task" href="/q/{_esc(qid)}?a=cn&amp;b=vn">'
         f'<span class="lg-task-number">{_esc(format(index, "02d"))}</span>'
@@ -107,6 +135,7 @@ def landing(conn: sqlite3.Connection) -> str:
 <meta name="theme-color" content="#173447">
 <title>法域经纬 · LexAtlas · 面向研究者与 Agent 的商事法律对照</title>
 <link rel="icon" href="/icon.png" type="image/png">
+<link rel="alternate" hreflang="en" href="/en">
 <link rel="stylesheet" href="/landing.css">
 <script src="/landing.js" defer></script>
 </head>
@@ -118,6 +147,7 @@ def landing(conn: sqlite3.Connection) -> str:
       <img src="/icon.png" width="40" height="40" alt="">
       <span>法域经纬<small>LexAtlas</small></span>
     </a>
+    <a class="lg-language" href="/en" lang="en" hreflang="en">English</a>
     <button class="lg-menu-toggle" type="button" aria-expanded="false" aria-controls="landing-nav" hidden>
       <span>导航</span><span class="lg-menu-lines" aria-hidden="true"></span>
     </button>
@@ -290,6 +320,156 @@ def landing(conn: sqlite3.Connection) -> str:
         </details>
       </div>
     </div>
+  </div>
+</footer>
+</body>
+</html>'''
+
+
+def _english_landing(slides: str, pagination: str, statistics: str, sample_href: str,
+                     question_texts: dict[str, str]) -> str:
+    cards = "".join(
+        f'<a class="lg-task" href="/q/{qid}?a=cn&amp;b=vn">'
+        f'<span class="lg-task-number">{index:02d}</span><span class="lg-task-content">'
+        f'<span class="lg-task-label">{label}</span><h3>{question}</h3><p>{description}</p>'
+        '<span class="lg-task-scope">Open research materials (Chinese interface)</span></span>'
+        '<span class="lg-task-arrow" aria-hidden="true">↗</span></a>'
+        for index, (qid, (label, question, description)) in enumerate(ENGLISH_TASKS.items(), 1)
+        if qid in question_texts
+    )
+    countries = "".join(
+        f'<li><span class="lg-country-code" aria-hidden="true">{code.upper()}</span><span>{name}</span></li>'
+        for (code, _), name in zip(QUESTION_JURISDICTIONS, ENGLISH_COUNTRIES)
+    )
+    sample_link = (f'<a class="lg-text-link" href="{sample_href}">View a sample comparison <span aria-hidden="true">→</span></a>'
+                   if "q29" in question_texts else '')
+    return f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="description" content="LexAtlas is a local research workspace for comparing business law across jurisdictions and tracing findings back to the original provisions.">
+<meta name="theme-color" content="#173447">
+<title>LexAtlas | Cross-border business law research</title>
+<link rel="icon" href="/icon.png" type="image/png">
+<link rel="alternate" hreflang="zh-CN" href="/">
+<link rel="stylesheet" href="/landing.css">
+<script src="/landing.js" defer></script>
+</head>
+<body class="lg-landing">
+<a class="lg-skip" href="#main">Skip to main content</a>
+<header class="lg-header">
+  <div class="lg-container lg-header-inner">
+    <a class="lg-brand" href="/en" aria-label="LexAtlas home"><img src="/icon.png" width="40" height="40" alt=""><span>LexAtlas</span></a>
+    <a class="lg-language" href="/" lang="zh-CN" hreflang="zh-CN">中文</a>
+    <button class="lg-menu-toggle" type="button" aria-expanded="false" aria-controls="landing-nav" hidden><span>Menu</span><span class="lg-menu-lines" aria-hidden="true"></span></button>
+    <nav id="landing-nav" class="lg-nav" aria-label="Main navigation">
+      <a href="#scenario">Use case</a><a href="#capabilities">Features</a><a href="#agents">Agent / Skill</a><a href="#coverage">Coverage</a>
+      <a class="lg-button lg-button-small" href="/workspace" aria-label="Open workspace (Chinese interface)">Open workspace <span aria-hidden="true">↗</span></a>
+    </nav>
+  </div>
+</header>
+<main id="main" tabindex="-1">
+  <section class="lg-hero" aria-labelledby="hero-title">
+    <div class="lg-container lg-hero-grid">
+      <div class="lg-hero-copy">
+        <p class="lg-eyebrow"><span aria-hidden="true"></span> For in-house counsel and legal researchers</p>
+        <h1 id="hero-title"><span class="lg-title-line">Cross-border business law research.</span><span class="lg-highlight">Start with the source.</span></h1>
+        <div class="lg-hero-description"><p>Compare legal materials for the same business question across jurisdictions, trace excerpts to the original provisions, and leave a record for the next reviewer.</p></div>
+        <div class="lg-hero-modes" aria-label="Ways to use LexAtlas"><span>Local research workspace</span><a href="#agents">Agent + Skill <span aria-hidden="true">↗</span></a></div>
+        <div class="lg-actions"><a class="lg-button" href="/workspace">Open workspace <span aria-hidden="true">↗</span></a>{sample_link}</div>
+        <p class="lg-hero-note">The workspace and its previews use the Chinese interface. Source texts stay in their original languages.</p>
+      </div>
+      <section id="scene-preview" class="lg-product-preview" aria-label="Workspace previews" aria-roledescription="carousel" data-preview-error="Preview unavailable. Open the page directly instead.">
+        <div class="lg-slides">{slides}</div><div class="lg-scene-controls" hidden>{pagination}</div>
+      </section>
+    </div>
+  </section>
+  <section class="lg-data-strip" aria-label="Current collection at a glance">
+    <div class="lg-container"><dl class="lg-statistics">{statistics}</dl><p class="lg-data-note">Counts reflect the local collection. They do not indicate complete coverage or professional review.</p></div>
+  </section>
+  <section id="scenario" class="lg-section lg-scenario" aria-labelledby="scenario-title" tabindex="-1">
+    <div class="lg-container">
+      <div class="lg-section-heading"><div><p class="lg-eyebrow">IN PRACTICE</p><h2 id="scenario-title">Headquarters approved the purchase. Can the Vietnamese subsidiary sign?</h2></div><p>Start by separating headquarters’ budget approval from the subsidiary’s own decision-making process.</p></div>
+      <div class="lg-scenario-grid">
+        <div class="lg-scenario-story">
+          <p class="lg-scenario-lede">A Chinese manufacturer’s Vietnamese subsidiary is buying a production line. The supplier wants to sign next week, and the local team needs a clear answer on what must happen first.</p>
+          <blockquote class="lg-scenario-brief">“Who approves the purchase, how do they vote, and who can sign? By Friday, please give us the sources and a list of questions for local counsel.”</blockquote>
+          <p>Compare the relevant provisions, then check which company type each one covers. Rules for a Vietnamese joint-stock company cannot be applied directly to a limited liability company.</p>
+          <p class="lg-scenario-disclaimer">Illustrative scenario, not a client case or a legal conclusion.</p>
+        </div>
+        <aside class="lg-scenario-delivery" aria-labelledby="scenario-delivery-title">
+          <p class="lg-eyebrow">RESEARCH HANDOFF</p><h3 id="scenario-delivery-title">What to send to local counsel</h3>
+          <dl><div><dt><span>01</span> Questions to resolve</dt><dd>Separate approval authority, voting procedure, and signing authority.</dd></div><div><dt><span>02</span> Sources to verify</dt><dd>Save the provision and the original text location so the reviewer can read it in context.</dd></div><div><dt><span>03</span> Open issues</dt><dd>Record the company type and research date. Flag the company charter, transaction facts, and applicable law version for follow-up.</dd></div></dl>
+          <p class="lg-scenario-delivery-note">Export selected evidence as Markdown or JSON. Save from search results to retain the recorded scope and gaps with your evidence.</p>
+        </aside>
+      </div>
+    </div>
+  </section>
+  <section id="capabilities" class="lg-section lg-capabilities" aria-labelledby="capabilities-title" tabindex="-1">
+    <div class="lg-container">
+      <div class="lg-section-heading"><div><p class="lg-eyebrow">FEATURES</p><h2 id="capabilities-title">Follow each excerpt back to the law.</h2></div><p>See which materials are available for a question and what still needs checking before you rely on them.</p></div>
+      <div class="lg-capability-layout">
+        <div class="lg-feature-list">
+          <article class="lg-feature"><span class="lg-feature-number">01</span><div><h3>Set the research scope</h3><p>Keep the original question and record the jurisdictions, company type, and research date.</p></div></article>
+          <article class="lg-feature"><span class="lg-feature-number">02</span><div><h3>Compare jurisdictions</h3><p>Read available excerpts side by side and identify gaps in the collection.</p></div></article>
+          <article class="lg-feature"><span class="lg-feature-number">03</span><div><h3>Verify the source</h3><p>Find the highlighted passage in the original text, then check its context and version.</p></div></article>
+          <article class="lg-feature"><span class="lg-feature-number">04</span><div><h3>Explore related provisions</h3><p>Use the relationship map to follow links within the collection.</p></div></article>
+        </div>
+        <div class="lg-evidence-board">
+          <div class="lg-board-head"><span class="lg-eyebrow">EVIDENCE TRAIL</span><h3>Give the next reviewer a place to start.</h3></div>
+          <div class="lg-source-path"><span>Research question</span><span>Jurisdiction and instrument</span><span>Original provision</span></div>
+          <div class="lg-source-detail"><span class="lg-ui-label">WHAT THE RESEARCH RECORD KEEPS</span><dl><div><dt>Source</dt><dd>Jurisdiction, instrument, and provision</dd></div><div><dt>Location</dt><dd>Excerpt and its position in the source text</dd></div><div><dt>Status</dt><dd>Recorded version and review status</dd></div></dl></div>
+          <div class="lg-board-bottom"><span>Save evidence locally and export a research draft</span><span class="lg-file-types">MD <span>/</span> JSON</span></div>
+        </div>
+      </div>
+    </div>
+  </section>
+  <section id="agents" class="lg-section lg-agents" aria-labelledby="agents-title" tabindex="-1">
+    <div class="lg-container">
+      <div class="lg-section-heading"><div><p class="lg-eyebrow">FOR PEOPLE AND AGENTS</p><h2 id="agents-title">Use the workspace or connect an agent.</h2></div><p>Both use the same local collection. The English homepage does not change the workspace language, dataset, or search behavior.</p></div>
+      <div class="lg-access-grid">
+        <article class="lg-access-card"><span class="lg-access-label">01 / FOR RESEARCHERS</span><h3>Work in your browser</h3><p>Open a comparison, read the original text, and save useful excerpts to your evidence folder. Export the folder before clearing browser data.</p><a class="lg-text-link" href="/workspace">Open workspace (Chinese) <span aria-hidden="true">→</span></a></article>
+        <article class="lg-access-card lg-access-agent"><span class="lg-access-label">02 / FOR AGENTS</span><h3>Connect the local Skill</h3><p>The <code>statute-compare</code> Skill can search the collection, retrieve source passages, and verify quotes. It needs the local database and permission to run Python scripts.</p><a class="lg-text-link" href="/guide/agents">Read the setup guide (Chinese) <span aria-hidden="true">→</span></a></article>
+      </div>
+    </div>
+  </section>
+  <section id="questions" class="lg-section lg-tasks" aria-labelledby="tasks-title" tabindex="-1">
+    <div class="lg-container">
+      <div class="lg-section-heading"><div><p class="lg-eyebrow">START WITH A QUESTION</p><h2 id="tasks-title">Explore corporate governance materials.</h2></div><p>Open a question from your current collection and switch jurisdictions in the research workspace.</p></div>
+      <div class="lg-task-list">{cards}</div>
+      <a class="lg-text-link lg-all-tasks" href="/workspace">Browse the question catalog (Chinese) <span aria-hidden="true">→</span></a>
+    </div>
+  </section>
+  <section id="coverage" class="lg-section lg-coverage" aria-labelledby="coverage-title" tabindex="-1">
+    <div class="lg-container lg-coverage-grid">
+      <div><p class="lg-eyebrow">DATA COVERAGE</p><h2 id="coverage-title">Know what is in the collection.</h2><p class="lg-coverage-intro">The public demo includes 9 excerpts from China’s Company Law and Vietnam’s Law on Enterprises, plus 3 research questions. It does not include the full research collection or a case law database.</p></div>
+      <div class="lg-coverage-detail">
+        <div class="lg-coverage-level"><span class="lg-coverage-number">{len(QUESTION_JURISDICTIONS)}</span><div><h3>Jurisdictions in the comparison interface</h3><p>The interface offers these jurisdictions. Available materials vary by question and by the installed collection.</p></div></div>
+        <ul class="lg-countries" aria-label="Jurisdictions available for comparison">{countries}</ul>
+        <p class="lg-coverage-footnote">Check the source and its applicability date before relying on a provision. A verified text match only confirms where a quotation appears.</p>
+      </div>
+    </div>
+  </section>
+  <section class="lg-section lg-faq" aria-labelledby="faq-title">
+    <div class="lg-container lg-faq-grid">
+      <div><p class="lg-eyebrow">BEFORE YOU START</p><h2 id="faq-title">Common questions</h2></div>
+      <div class="lg-faq-list">
+        <details><summary>Does LexAtlas give legal advice?<span aria-hidden="true">+</span></summary><p>No. It helps you find and organize sources. Ask a qualified local professional to verify applicability, exceptions, and conclusions.</p></details>
+        <details><summary>Where are saved materials stored?<span aria-hidden="true">+</span></summary><p>The evidence folder stays in the current browser. There is no automatic team sync. If you use a cloud-based agent, check how that service handles any research materials you share with it.</p></details>
+        <details><summary>Is the legal collection translated into English?<span aria-hidden="true">+</span></summary><p>V1 keeps the existing collection. Research questions and annotations are in Chinese. The demo excerpts retain their original languages: Chinese for China’s Company Law and Vietnamese for Vietnam’s Law on Enterprises. Use Chinese queries in the workspace.</p></details>
+      </div>
+    </div>
+  </section>
+  <section class="lg-final-cta" aria-labelledby="final-cta-title">
+    <div class="lg-container lg-final-inner"><div><p class="lg-eyebrow">START YOUR RESEARCH</p><h2 id="final-cta-title">Bring an answer back to its source.</h2></div><div class="lg-final-actions"><a class="lg-button lg-button-light" href="/workspace">Open workspace (Chinese) <span aria-hidden="true">↗</span></a>{sample_link}</div></div>
+  </section>
+</main>
+<footer class="lg-footer">
+  <div class="lg-container">
+    <div class="lg-footer-top"><a class="lg-brand" href="/en" aria-label="LexAtlas home"><img src="/icon.png" width="36" height="36" alt=""><span>LexAtlas</span></a><nav aria-label="Footer navigation"><a href="#scenario">Use case</a><a href="#agents">Agent / Skill</a><a href="#coverage">Coverage</a></nav></div>
+    <p id="usage-notice" class="lg-footer-disclaimer">LexAtlas is for research and reference. Annotations and summaries may be AI-assisted and have not undergone comprehensive legal review. Verify original sources, versions, and conditions with a qualified professional before making a business decision.</p>
+    <div class="lg-footer-bottom"><span>LexAtlas · Cross-border business law research</span><div class="lg-footer-links" role="group" aria-label="Contact and privacy"><a href="/privacy">Privacy policy (Chinese)</a><a href="https://github.com/uiber3015/LexAtlas" target="_blank" rel="noopener noreferrer" aria-label="GitHub (opens in a new window)">GitHub</a><details class="lg-contact"><summary>Contact</summary><span>{CONTACT_EMAIL}</span></details></div></div>
   </div>
 </footer>
 </body>

@@ -118,6 +118,26 @@ class LandingTest(unittest.TestCase):
         self.assertIn("尚未完成全面专业审校", document)
         self.assertEqual(self.parse(document.split('<footer', 1)[0]).tags.count('details'), 4)
 
+    def test_english_homepage_reuses_collection_without_exposing_chinese_question_titles(self):
+        chinese = landing(self.conn)
+        english = landing(self.conn, english=True)
+        self.assertIn('href="/en" lang="en" hreflang="en">English</a>', chinese)
+        self.assertIn('href="/" lang="zh-CN" hreflang="zh-CN">中文</a>', english)
+        self.assertIn('<html lang="en">', english)
+        self.assertIn('The workspace and its previews use the Chinese interface.', english)
+        parsed = self.parse(english)
+        self.assertEqual(parsed.counts, self.parse(chinese).counts)
+        self.assertEqual(len(parsed.ids), len(set(parsed.ids)))
+        self.assertTrue(all(link[1:] in parsed.ids for link in parsed.links if link.startswith('#')))
+        for qid in ('q5', 'q15', 'q17', 'q21', 'q29'):
+            self.assertIn(f'/q/{qid}?a=cn&b=vn', parsed.links)
+        self.assertNotIn('股东会与董事会各自决定什么', english)
+        self.conn.execute('DELETE FROM question')
+        self.conn.execute('DELETE FROM provision')
+        empty = self.parse(landing(self.conn, english=True))
+        self.assertFalse(any(link.startswith(('/q/', '/p/', '/realm/')) for link in empty.links))
+        self.assertEqual(empty.counts['questions'], '0')
+
     def test_homepage_explains_both_entrypoints_without_inventing_service(self):
         document = landing(self.conn)
         hero = document.split('class="lg-hero"', 1)[1].split('class="lg-data-strip"', 1)[0]
@@ -502,14 +522,14 @@ stage.emit('focusin'); check(!timer, 'focus pauses autoplay');
 
     def test_readme_demonstration_and_local_quality_boundaries(self):
         readme = (ROOT / "README.md").read_text(encoding="utf-8")
-        for title in ("## 场景", "## 实际能力", "## 三步演示", "## 数据与法律质量边界",
+        for title in ("## 场景", "## 实际能力", "## 三步演示", "## 研究资料与成果交接",
                       "## 运行", "## 目录"):
             self.assertIn(title, readme)
         for _, name in QUESTION_JURISDICTIONS:
             self.assertIn(name, readme)
         for text in ("不是客户案例或法律结论", "q5", "q15", "Markdown / JSON",
                      "http://127.0.0.1:8092/workspace", "公司类型", "查明日期", "缺口",
-                     "未知", "待审草稿", "无云端团队同步", "不自动出具法律意见",
+                     "未知", "资料夹保存在当前浏览器", "[研究使用边界](LIMITATIONS.md)",
                      "python3 app/viewer.py", "docs/使用说明.md"):
             self.assertIn(text, readme)
         self.assertRegex(readme, r"(?m)^1\. ")

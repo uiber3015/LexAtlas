@@ -13,12 +13,13 @@ from tempfile import TemporaryDirectory, mkdtemp
 from install_demo import ROOT, SAMPLE_SHA256, sha256
 
 FILES = (
-    'README.md', 'LICENSE', 'LICENSE-DATA', 'SOURCES.md', 'LIMITATIONS.md', '.gitignore',
+    'README.md', 'README.en.md', 'LICENSE', 'LICENSE-DATA', 'SOURCES.md', 'LIMITATIONS.md', '.gitignore',
     'data/README.md', 'docs/使用说明.md', 'tools/install_demo.py',
     'docs/screenshots/home.png', 'docs/screenshots/workspace.png', 'docs/screenshots/compare.png',
     'docs/screenshots/article.png', 'docs/screenshots/export.png', 'docs/screenshots/map.png',
     'docs/screenshots/video-cover.png', 'docs/video/LexAtlas-demo-1080p.mp4',
     'docs/video/LexAtlas-demo-online.mp4', 'docs/video/LexAtlas-demo.zh-CN.srt',
+    'docs/video/LexAtlas-demo.en-online.mp4', 'docs/video/LexAtlas-demo.en.srt',
     'app/agent_guide.py', 'app/common.py', 'app/data_pipeline.py', 'app/icon.png',
     'app/landing.css', 'app/landing.js', 'app/landing.py', 'app/map.js', 'app/refined_data.py',
     'app/research.css', 'app/research.js', 'app/search_index.py', 'app/viewer.py',

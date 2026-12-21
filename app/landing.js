@@ -79,7 +79,7 @@
       view.srcdoc = "<!doctype html>" + page.documentElement.outerHTML;
       frame.replaceChildren(view);
     } catch {
-      frame.textContent = "暂时无法加载预览，可点击打开页面";
+      frame.textContent = carousel.dataset?.previewError || "暂时无法加载预览，可点击打开页面";
     }
   }
 

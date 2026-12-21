@@ -84,7 +84,20 @@ class DemoTest(unittest.TestCase):
         self.assertTrue(images)
         self.assertLessEqual(images, {p for p in stage_demo.FILES if p.startswith('docs/screenshots/')})
         videos = {link.partition('?')[0] for link in links if link.partition('?')[0].endswith('.mp4')}
-        self.assertEqual(videos, {p for p in stage_demo.FILES if p.endswith('.mp4')})
+        self.assertEqual(videos, {p for p in stage_demo.FILES if p.endswith('.mp4') and '.en-' not in p})
+
+    def test_english_readme_links_ship_in_both_packages(self):
+        readme = (ROOT / 'README.en.md').read_text(encoding='utf-8')
+        self.assertIn('[中文](README.md)', readme)
+        self.assertIn('[English](README.en.md)', (ROOT / 'README.md').read_text(encoding='utf-8'))
+        for link in re.findall(r'\]\(([^)]+)\)', readme):
+            if not link.startswith(('https://', 'http://', 'mailto:', '#')):
+                path = link.partition('#')[0].partition('?')[0]
+                with self.subTest(path=path):
+                    self.assertIn(path, stage_demo.FILES)
+                    self.assertTrue((ROOT / path).is_file())
+        video = ROOT / 'docs/video/LexAtlas-demo.en-online.mp4'
+        self.assertTrue(0 < video.stat().st_size < 10_000_000)
 
     def test_video_variants_include_hd_and_under_10_mb_copy(self):
         hd = ROOT / 'docs/video/LexAtlas-demo-1080p.mp4'
