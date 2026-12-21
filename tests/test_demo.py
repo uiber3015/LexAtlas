@@ -107,8 +107,11 @@ class DemoTest(unittest.TestCase):
 
     def test_readme_links_and_screenshots_ship_in_both_packages(self):
         readme = (ROOT / 'README.md').read_text(encoding='utf-8')
-        video_section = readme.split('## 演示视频\n', 1)[1].split('\n## ', 1)[0]
-        self.assertRegex(video_section, r'\n\nhttps://github\.com/user-attachments/assets/[0-9a-f-]{36}\n\n')
+        chinese_demo = readme.split('## 演示视频\n', 1)[1].split('\n## ', 1)[0]
+        english_demo = readme.split('### Demo video\n', 1)[1].split('\n### ', 1)[0]
+        attachment = r'\n\nhttps://github\.com/user-attachments/assets/([0-9a-f-]{36})\n\n'
+        self.assertEqual(re.findall(attachment, chinese_demo), ['a3627e80-8296-45c1-a1fb-49e7376cdea1'])
+        self.assertEqual(re.findall(attachment, english_demo), ['f15e437d-9b1b-4c66-9919-c8cb73f1e73a'])
         links = re.findall(r'\]\(([^)]+)\)', readme)
         for link in links:
             if link.startswith(('https://', 'http://', 'mailto:', '#')):
@@ -121,18 +124,21 @@ class DemoTest(unittest.TestCase):
         self.assertTrue(images)
         self.assertLessEqual(images, {p for p in stage_demo.FILES if p.startswith('docs/screenshots/')})
         videos = {link.partition('?')[0] for link in links if link.partition('?')[0].endswith('.mp4')}
-        self.assertEqual(videos, {p for p in stage_demo.FILES if p.endswith('.mp4') and '.en-' not in p})
+        self.assertEqual(videos, {p for p in stage_demo.FILES if p.endswith('.mp4')})
 
-    def test_english_readme_links_ship_in_both_packages(self):
-        readme = (ROOT / 'README.en.md').read_text(encoding='utf-8')
-        self.assertIn('[中文](README.md)', readme)
-        self.assertIn('[English](README.en.md)', (ROOT / 'README.md').read_text(encoding='utf-8'))
-        for link in re.findall(r'\]\(([^)]+)\)', readme):
-            if not link.startswith(('https://', 'http://', 'mailto:', '#')):
-                path = link.partition('#')[0].partition('?')[0]
-                with self.subTest(path=path):
-                    self.assertIn(path, stage_demo.FILES)
-                    self.assertTrue((ROOT / path).is_file())
+    def test_readme_language_panels_share_one_page_and_default_to_chinese(self):
+        readme = (ROOT / 'README.md').read_text(encoding='utf-8')
+        links = '[中文](#user-content-chinese-readme) · [English](#user-content-english-readme)'
+        chinese = '<details name="readme-language" open>\n<summary>中文</summary>\n\n<a id="chinese-readme"></a>'
+        english = '<details name="readme-language">\n<summary>English</summary>\n\n<a id="english-readme"></a>'
+        self.assertLess(readme.index(links), readme.index(chinese))
+        self.assertLess(readme.index(chinese), readme.index(english))
+        self.assertNotIn('[English](README.en.md)', readme)
+        english_content = readme.split(english, 1)[1]
+        for asset in ('docs/screenshots/home.en.png', 'docs/screenshots/compare.en.png',
+                      'docs/video/LexAtlas-demo.en-online.mp4', 'docs/video/LexAtlas-demo.en.srt'):
+            self.assertIn(asset, english_content)
+        self.assertIn('README.md#user-content-english-readme', (ROOT / 'README.en.md').read_text(encoding='utf-8'))
         video = ROOT / 'docs/video/LexAtlas-demo.en-online.mp4'
         self.assertTrue(0 < video.stat().st_size < 10_000_000)
 

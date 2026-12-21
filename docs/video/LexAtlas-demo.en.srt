@@ -47,15 +47,15 @@ You can compare excerpts across jurisdictions, follow them back to the text,
 and keep the scope and gaps with your draft.
 
 13
-00:00:53,400 --> 00:00:57,004
-The homepage and guide on GitHub are available in English.
+00:00:53,400 --> 00:00:56,082
+Here’s the LexAtlas homepage in English.
 
 14
-00:00:57,108 --> 00:01:00,950
-For this walkthrough, we’ll use the Chinese research workspace.
+00:00:56,186 --> 00:00:59,045
+Open the English workspace to start the walkthrough.
 
 15
-00:01:01,054 --> 00:01:04,518
+00:00:59,149 --> 00:01:02,612
 The legal texts stay in their original languages.
 
 16
@@ -151,16 +151,16 @@ The local skill also lets an agent retrieve excerpts and check citations.
 The setup guide shows how to use it with the same materials.
 
 39
-00:02:35,933 --> 00:02:41,266
-The public demo includes two laws, nine excerpts and three research questions
+00:02:35,933 --> 00:02:39,661
+This walkthrough uses a small China and Vietnam sample.
 
 40
-00:02:41,301 --> 00:02:43,085
-from China and Vietnam.
+00:02:39,765 --> 00:02:43,466
+The default installation includes the full source library.
 
 41
-00:02:43,181 --> 00:02:48,121
-It’s designed to show the research workflow. It doesn’t include case law.
+00:02:43,570 --> 00:02:46,782
+Use the sample option to follow this walkthrough.
 
 42
 00:02:49,467 --> 00:02:54,256
