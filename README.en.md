@@ -6,6 +6,8 @@ LexAtlas is a local research workspace for in-house counsel and legal researcher
 
 [Watch the demo](#demo-video) · [Quick start](#quick-start) · [Try the sample](#three-step-walkthrough) · [Agent and command line](#agent-and-command-line)
 
+![LexAtlas English homepage with the Chinese and English language switch in the header](docs/screenshots/home.en.png)
+
 ## A practical question: Headquarters approved the purchase. Can the Vietnamese subsidiary sign?
 
 A Chinese manufacturer is buying a production line for its Vietnamese subsidiary. Headquarters has approved the budget. The local team still needs to know who approves the contract, how they vote, and who can sign.
@@ -29,33 +31,35 @@ python3 tools/install_demo.py
 python3 app/viewer.py
 ```
 
-On Windows, use `python` if `python3` is not available. Run `install_demo.py` only once. If a database already exists, start the viewer or use a clean copy of the repository rather than deleting an existing library.
+On Windows, use `python` if `python3` is not available. The installer restores the full statute and case databases from the archives in `data/`. Allow at least 350 MB of free space. It won't replace an existing database, including the previous two-jurisdiction sample. To upgrade from that sample, run the commands in a fresh checkout or extracted archive.
 
 Open the [English homepage](http://127.0.0.1:8092/en) or the [Chinese homepage](http://127.0.0.1:8092/). Use the language link in the header to switch. Keep the terminal open while using the viewer; press `Ctrl+C` to stop it.
 
 ## Languages and data in V1
 
-V1 offers a bilingual homepage and README, plus an English-narrated demo with captions. The [research workspace](http://127.0.0.1:8092/workspace), sample questions, research notes, and annotations remain in Chinese. Use the Chinese query in the walkthrough below.
+The homepage, [research workspace](http://127.0.0.1:8092/en/workspace), and privacy policy are available in English and Chinese. Use Chinese for research questions and source-language keywords for provision search. The underlying records have not been translated or reannotated.
 
-The public demo contains 9 excerpts and 3 research questions. The excerpts retain their original languages: Chinese for China’s Company Law and Vietnamese for Vietnam’s Law on Enterprises. The dataset was not translated or reannotated for this release. The demo does not include the full research library or a case law database. See the [dataset notes](data/README.md) and [source records](SOURCES.md) (in Chinese).
+The [source library](http://127.0.0.1:8092/en/library) should show **21 jurisdictions, 380 legal instruments, and 94,256 provision records**. The snapshot also contains 158 research questions (157 active) and 225 case records. Question-based comparison covers seven jurisdictions. See the [dataset notes](data/README.md) and [source records](SOURCES.md) for scope and known limitations.
 
 ## Three-step walkthrough
 
-1. **Find the materials.** In the workspace, keep China (`中国`) and Vietnam (`越南`) selected. Enter `中国和越南的股东会和董事会分别决定哪些事项？` (Which matters are decided by the shareholders’ meeting and the board of directors in China and Vietnam?). Under `补充范围与条件（选填）`, enter `有限责任公司` (limited liability company) and set the research date to `2026-12-20`. Select `查找对照材料` to search.
-2. **Compare the provisions.** Save China’s Company Law Article 59 using `收藏资料`, then select `查看法域对照`. The Vietnamese excerpts on this question concern joint-stock companies. They do not resolve the approval question for a Vietnamese limited liability company. Select `查看原文与出处` under Article 59 to locate the excerpt in the original text. The recorded company type and date do not automatically filter the law by applicability or version.
-3. **Hand off the research.** Open `资料夹` and export your selection as Markdown or JSON. Check that the draft includes the original question, the company type, the date, and `cn-company-59`. Record what still needs checking, including the Vietnamese rules for the actual company type, the subsidiary’s charter, and any purchasing authorization.
+The screenshot uses the small China and Vietnam sample. The same workflow works with the full databases, which may return more materials. To reproduce the sample in a separate clean copy, run `python3 tools/install_demo.py --sample` instead of the default installation.
 
-![China and Vietnam comparison view in the Chinese interface](docs/screenshots/compare.png)
+1. **Find the materials.** In the workspace, keep China and Vietnam selected. Enter `中国和越南的股东会和董事会分别决定哪些事项？` (Which matters are decided by the shareholders’ meeting and the board of directors in China and Vietnam?). Under **Scope and conditions (optional)**, enter `有限责任公司` (limited liability company) and set the research date to `2026-12-20`. Select **Find comparison materials**.
+2. **Compare the provisions.** Use **Save evidence** under China’s Company Law Article 59, then select **Open jurisdiction comparison**. The Vietnamese excerpts concern joint-stock companies and do not resolve the approval question for a Vietnamese limited liability company. Select **View original text and source** under Article 59 to locate the excerpt in the original text. The recorded company type and date do not filter the law by applicability or version.
+3. **Hand off the research.** Open **Saved materials** and export your selection as Markdown or JSON. Check that the draft includes the original question, company type, date, and `cn-company-59`. Record what still needs checking: the Vietnamese rules for the actual company type, the subsidiary’s charter, and any purchasing authorization.
+
+![China and Vietnam comparison in the English interface, with legal texts in their original languages](docs/screenshots/compare.en.png)
 
 ## Agent and command line
 
-Once the sample is installed, run the following from the project root. The viewer does not need to be running.
+After installing the databases, run the following from the project root. The viewer does not need to be running.
 
 ```bash
 python3 skill/statute-compare/scripts/query.py --id q5 --side cn --side vn
 ```
 
-The public sample returns four excerpts for `q5`. Each hit identifies the provision and the location of the quote. `materials_available` means the tool found materials; it does not mean a legal conclusion has been verified. See the [local Skill instructions](skill/statute-compare/SKILL.md) and [citation check format](skill/statute-compare/references/citation.md) (in Chinese).
+Each hit identifies the provision and the location of the quote. `materials_available` means the tool found materials; it does not mean a legal conclusion has been verified. See the [local Skill instructions](skill/statute-compare/SKILL.md) and [citation check format](skill/statute-compare/references/citation.md) (in Chinese).
 
 ## License and contact
 

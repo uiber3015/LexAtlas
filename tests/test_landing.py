@@ -121,10 +121,15 @@ class LandingTest(unittest.TestCase):
     def test_english_homepage_reuses_collection_without_exposing_chinese_question_titles(self):
         chinese = landing(self.conn)
         english = landing(self.conn, english=True)
-        self.assertIn('href="/en" lang="en" hreflang="en">English</a>', chinese)
-        self.assertIn('href="/" lang="zh-CN" hreflang="zh-CN">中文</a>', english)
+        zh_header = chinese.split('</header>', 1)[0]
+        en_header = english.split('</header>', 1)[0]
+        self.assertIn('href="/en" lang="en" hreflang="en">English</a>', zh_header)
+        self.assertIn('aria-current="page">中文</span>', zh_header)
+        self.assertIn('href="/" lang="zh-CN" hreflang="zh-CN">中文</a>', en_header)
+        self.assertIn('aria-current="page">English</span>', en_header)
         self.assertIn('<html lang="en">', english)
-        self.assertIn('The workspace and its previews use the Chinese interface.', english)
+        self.assertIn('Source texts stay in their original languages.', english)
+        self.assertNotIn('Chinese interface', english)
         parsed = self.parse(english)
         self.assertEqual(parsed.counts, self.parse(chinese).counts)
         self.assertEqual(len(parsed.ids), len(set(parsed.ids)))

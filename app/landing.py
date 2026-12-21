@@ -147,7 +147,10 @@ def landing(conn: sqlite3.Connection, *, english: bool = False) -> str:
       <img src="/icon.png" width="40" height="40" alt="">
       <span>法域经纬<small>LexAtlas</small></span>
     </a>
-    <a class="lg-language" href="/en" lang="en" hreflang="en">English</a>
+    <div class="lg-languages" role="group" aria-label="界面语言">
+      <span class="lg-language-current" aria-current="page">中文</span>
+      <a class="lg-language" href="/en" lang="en" hreflang="en">English</a>
+    </div>
     <button class="lg-menu-toggle" type="button" aria-expanded="false" aria-controls="landing-nav" hidden>
       <span>导航</span><span class="lg-menu-lines" aria-hidden="true"></span>
     </button>
@@ -332,7 +335,7 @@ def _english_landing(slides: str, pagination: str, statistics: str, sample_href:
         f'<a class="lg-task" href="/q/{qid}?a=cn&amp;b=vn">'
         f'<span class="lg-task-number">{index:02d}</span><span class="lg-task-content">'
         f'<span class="lg-task-label">{label}</span><h3>{question}</h3><p>{description}</p>'
-        '<span class="lg-task-scope">Open research materials (Chinese interface)</span></span>'
+        '<span class="lg-task-scope">Open research materials</span></span>'
         '<span class="lg-task-arrow" aria-hidden="true">↗</span></a>'
         for index, (qid, (label, question, description)) in enumerate(ENGLISH_TASKS.items(), 1)
         if qid in question_texts
@@ -361,11 +364,14 @@ def _english_landing(slides: str, pagination: str, statistics: str, sample_href:
 <header class="lg-header">
   <div class="lg-container lg-header-inner">
     <a class="lg-brand" href="/en" aria-label="LexAtlas home"><img src="/icon.png" width="40" height="40" alt=""><span>LexAtlas</span></a>
-    <a class="lg-language" href="/" lang="zh-CN" hreflang="zh-CN">中文</a>
+    <div class="lg-languages" role="group" aria-label="Interface language">
+      <a class="lg-language" href="/" lang="zh-CN" hreflang="zh-CN">中文</a>
+      <span class="lg-language-current" aria-current="page">English</span>
+    </div>
     <button class="lg-menu-toggle" type="button" aria-expanded="false" aria-controls="landing-nav" hidden><span>Menu</span><span class="lg-menu-lines" aria-hidden="true"></span></button>
     <nav id="landing-nav" class="lg-nav" aria-label="Main navigation">
       <a href="#scenario">Use case</a><a href="#capabilities">Features</a><a href="#agents">Agent / Skill</a><a href="#coverage">Coverage</a>
-      <a class="lg-button lg-button-small" href="/workspace" aria-label="Open workspace (Chinese interface)">Open workspace <span aria-hidden="true">↗</span></a>
+      <a class="lg-button lg-button-small" href="/workspace">Open workspace <span aria-hidden="true">↗</span></a>
     </nav>
   </div>
 </header>
@@ -378,7 +384,7 @@ def _english_landing(slides: str, pagination: str, statistics: str, sample_href:
         <div class="lg-hero-description"><p>Compare legal materials for the same business question across jurisdictions, trace excerpts to the original provisions, and leave a record for the next reviewer.</p></div>
         <div class="lg-hero-modes" aria-label="Ways to use LexAtlas"><span>Local research workspace</span><a href="#agents">Agent + Skill <span aria-hidden="true">↗</span></a></div>
         <div class="lg-actions"><a class="lg-button" href="/workspace">Open workspace <span aria-hidden="true">↗</span></a>{sample_link}</div>
-        <p class="lg-hero-note">The workspace and its previews use the Chinese interface. Source texts stay in their original languages.</p>
+        <p class="lg-hero-note">Use the workspace in English or Chinese. Research questions and annotations remain in Chinese. Source texts stay in their original languages.</p>
       </div>
       <section id="scene-preview" class="lg-product-preview" aria-label="Workspace previews" aria-roledescription="carousel" data-preview-error="Preview unavailable. Open the page directly instead.">
         <div class="lg-slides">{slides}</div><div class="lg-scene-controls" hidden>{pagination}</div>
@@ -427,10 +433,10 @@ def _english_landing(slides: str, pagination: str, statistics: str, sample_href:
   </section>
   <section id="agents" class="lg-section lg-agents" aria-labelledby="agents-title" tabindex="-1">
     <div class="lg-container">
-      <div class="lg-section-heading"><div><p class="lg-eyebrow">FOR PEOPLE AND AGENTS</p><h2 id="agents-title">Use the workspace or connect an agent.</h2></div><p>Both use the same local collection. The English homepage does not change the workspace language, dataset, or search behavior.</p></div>
+      <div class="lg-section-heading"><div><p class="lg-eyebrow">FOR PEOPLE AND AGENTS</p><h2 id="agents-title">Use the workspace or connect an agent.</h2></div><p>Both use the same local collection. The workspace is available in English, while research questions, annotations, and source texts remain in their original languages.</p></div>
       <div class="lg-access-grid">
-        <article class="lg-access-card"><span class="lg-access-label">01 / FOR RESEARCHERS</span><h3>Work in your browser</h3><p>Open a comparison, read the original text, and save useful excerpts to your evidence folder. Export the folder before clearing browser data.</p><a class="lg-text-link" href="/workspace">Open workspace (Chinese) <span aria-hidden="true">→</span></a></article>
-        <article class="lg-access-card lg-access-agent"><span class="lg-access-label">02 / FOR AGENTS</span><h3>Connect the local Skill</h3><p>The <code>statute-compare</code> Skill can search the collection, retrieve source passages, and verify quotes. It needs the local database and permission to run Python scripts.</p><a class="lg-text-link" href="/guide/agents">Read the setup guide (Chinese) <span aria-hidden="true">→</span></a></article>
+        <article class="lg-access-card"><span class="lg-access-label">01 / FOR RESEARCHERS</span><h3>Work in your browser</h3><p>Open a comparison, read the original text, and save useful excerpts to your evidence folder. Export the folder before clearing browser data.</p><a class="lg-text-link" href="/workspace">Open workspace <span aria-hidden="true">→</span></a></article>
+        <article class="lg-access-card lg-access-agent"><span class="lg-access-label">02 / FOR AGENTS</span><h3>Connect the local Skill</h3><p>The <code>statute-compare</code> Skill can search the collection, retrieve source passages, and verify quotes. It needs the local database and permission to run Python scripts.</p><a class="lg-text-link" href="/guide/agents">Read the setup guide <span aria-hidden="true">→</span></a></article>
       </div>
     </div>
   </section>
@@ -438,7 +444,7 @@ def _english_landing(slides: str, pagination: str, statistics: str, sample_href:
     <div class="lg-container">
       <div class="lg-section-heading"><div><p class="lg-eyebrow">START WITH A QUESTION</p><h2 id="tasks-title">Explore corporate governance materials.</h2></div><p>Open a question from your current collection and switch jurisdictions in the research workspace.</p></div>
       <div class="lg-task-list">{cards}</div>
-      <a class="lg-text-link lg-all-tasks" href="/workspace">Browse the question catalog (Chinese) <span aria-hidden="true">→</span></a>
+      <a class="lg-text-link lg-all-tasks" href="/workspace">Browse the question catalog <span aria-hidden="true">→</span></a>
     </div>
   </section>
   <section id="coverage" class="lg-section lg-coverage" aria-labelledby="coverage-title" tabindex="-1">
@@ -462,21 +468,59 @@ def _english_landing(slides: str, pagination: str, statistics: str, sample_href:
     </div>
   </section>
   <section class="lg-final-cta" aria-labelledby="final-cta-title">
-    <div class="lg-container lg-final-inner"><div><p class="lg-eyebrow">START YOUR RESEARCH</p><h2 id="final-cta-title">Bring an answer back to its source.</h2></div><div class="lg-final-actions"><a class="lg-button lg-button-light" href="/workspace">Open workspace (Chinese) <span aria-hidden="true">↗</span></a>{sample_link}</div></div>
+    <div class="lg-container lg-final-inner"><div><p class="lg-eyebrow">START YOUR RESEARCH</p><h2 id="final-cta-title">Bring an answer back to its source.</h2></div><div class="lg-final-actions"><a class="lg-button lg-button-light" href="/workspace">Open workspace <span aria-hidden="true">↗</span></a>{sample_link}</div></div>
   </section>
 </main>
 <footer class="lg-footer">
   <div class="lg-container">
     <div class="lg-footer-top"><a class="lg-brand" href="/en" aria-label="LexAtlas home"><img src="/icon.png" width="36" height="36" alt=""><span>LexAtlas</span></a><nav aria-label="Footer navigation"><a href="#scenario">Use case</a><a href="#agents">Agent / Skill</a><a href="#coverage">Coverage</a></nav></div>
     <p id="usage-notice" class="lg-footer-disclaimer">LexAtlas is for research and reference. Annotations and summaries may be AI-assisted and have not undergone comprehensive legal review. Verify original sources, versions, and conditions with a qualified professional before making a business decision.</p>
-    <div class="lg-footer-bottom"><span>LexAtlas · Cross-border business law research</span><div class="lg-footer-links" role="group" aria-label="Contact and privacy"><a href="/privacy">Privacy policy (Chinese)</a><a href="https://github.com/uiber3015/LexAtlas" target="_blank" rel="noopener noreferrer" aria-label="GitHub (opens in a new window)">GitHub</a><details class="lg-contact"><summary>Contact</summary><span>{CONTACT_EMAIL}</span></details></div></div>
+    <div class="lg-footer-bottom"><span>LexAtlas · Cross-border business law research</span><div class="lg-footer-links" role="group" aria-label="Contact and privacy"><a href="/privacy">Privacy policy</a><a href="https://github.com/uiber3015/LexAtlas" target="_blank" rel="noopener noreferrer" aria-label="GitHub (opens in a new window)">GitHub</a><details class="lg-contact"><summary>Contact</summary><span>{CONTACT_EMAIL}</span></details></div></div>
   </div>
 </footer>
 </body>
 </html>'''
 
 
-def privacy_page() -> str:
+def privacy_page(*, english: bool = False) -> str:
+    if english:
+        return f'''<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Privacy policy · LexAtlas</title>
+<link rel="icon" href="/icon.png" type="image/png">
+<link rel="stylesheet" href="/landing.css">
+</head>
+<body class="lg-landing">
+<header class="lg-header"><div class="lg-container lg-header-inner">
+  <a class="lg-brand" href="/en" aria-label="LexAtlas home"><img src="/icon.png" width="40" height="40" alt=""><span>LexAtlas</span></a>
+  <a class="lg-text-link" href="/en">Back to homepage</a>
+  <a class="lg-text-link locale-switch" href="?ui-language" hreflang="zh-CN" lang="zh-CN">中文</a>
+</div></header>
+<main class="lg-container lg-privacy">
+  <h1>Privacy policy</h1>
+  <p class="lg-policy-date">Local edition · Updated <time datetime="2026-12-20">December 20, 2026</time></p>
+  <p>This policy applies to the LexAtlas reader when you run it on your own computer with its default settings. You can read laws, search for questions, and verify quotations without an account or a cloud model. The reader does not automatically send your searches or saved materials to the project maintainer.</p>
+  <h2>What does a search leave behind?</h2>
+  <p>Your browser sends the question, keywords, selected jurisdictions, company type, and research date to your local reader to find and display materials. These details can appear in URLs, browser history, and copied links. Check an address before sharing it and clear the relevant history if necessary.</p>
+  <p>The reader logs the requesting address and a request notice in its terminal. This log does not include questions, sign-in tokens, or cookies. Your local environment determines how long terminal logs are retained.</p>
+  <h2>Saved materials and exports</h2>
+  <p>Your selected evidence, source references, questions, and research conditions stay in the current browser's local storage. They are not automatically synced to the cloud and usually remain after you close the page. Anyone using the same browser profile on a shared computer may see them.</p>
+  <p>Open <a href="/research">Saved materials</a> to remove evidence one item at a time or choose “Clear saved materials” and confirm. Clearing this site's browser data also removes saved items. Export anything you want to keep first.</p>
+  <p>You are responsible for downloaded Markdown and JSON files. Clearing saved materials does not delete downloaded, backed-up, or shared copies. Remove those separately where they are stored.</p>
+  <h2>What is stored when review is enabled?</h2>
+  <p>When you sign in to review, the browser uses a cookie to maintain your sign-in. The local service keeps the session in memory for up to eight hours. Signing out or restarting the service ends the session.</p>
+  <p>When you submit a decision, the local database records the reviewer identifier, time, materials snapshot, status change, and reason. Signing out does not delete this record. Contact the database administrator to access, correct, or delete these records.</p>
+  <h2>When are third-party services involved?</h2>
+  <p>GitHub and official source sites receive a request when you open them. A third-party agent or model may send your questions, quotations, and tool results to its provider. Check its settings and privacy policy before use, and avoid sharing client identities, unpublished contracts, or other confidential material.</p>
+  <h2>Updates and contact</h2>
+  <p>If the local edition changes how it handles data, the maintainer will update this page and its date with the new release. Third-party modified or hosted copies may follow different practices. Ask the operator of the copy you use.</p>
+  <p>For privacy questions, or to access, correct, or delete information you sent by email, contact <a href="mailto:{CONTACT_EMAIL}">{CONTACT_EMAIL}</a>. The link only attempts to open your email app. If you send a message, your email provider will process it and the maintainer will receive your address, message, and attachments to respond. Please send only what is necessary.</p>
+</main>
+</body>
+</html>'''
     return f'''<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -491,6 +535,7 @@ def privacy_page() -> str:
   <div class="lg-container lg-header-inner">
     <a class="lg-brand" href="/" aria-label="法域经纬 LexAtlas 首页"><img src="/icon.png" width="40" height="40" alt=""><span>法域经纬<small>LexAtlas</small></span></a>
     <a class="lg-text-link" href="/">返回首页</a>
+  <a class="lg-text-link locale-switch" href="?ui-language" hreflang="en" lang="en">English</a>
   </div>
 </header>
 <main class="lg-container lg-privacy">

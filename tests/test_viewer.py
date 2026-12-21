@@ -1963,7 +1963,8 @@ class HTTPTest(Fixture):
             self.assertEqual(status, 200)
             self.assertIn('<html lang="en">', english)
             self.assertIn('class="lg-language" href="/"', english)
-            self.assertIn('href="/workspace"', english)
+            self.assertIn('href="/en/workspace"', english)
+            self.assertIn('href="/en/privacy">Privacy policy</a>', english)
         status, _, text = self.request("GET", "/workspace")
         self.assertEqual(status, 200)
         self.assertIn("同一个问题，看清不同法域的规定。", text)
@@ -1973,6 +1974,42 @@ class HTTPTest(Fixture):
             self.assertEqual(status, 200)
             self.assertTrue(headers["Content-Type"].startswith(mime))
         self.assertEqual(before, self.path.read_bytes())
+
+    def test_workspace_language_preserves_query_and_source_evidence(self):
+        before = self.path.read_bytes()
+        path = '/workspace?a=cn&b=vn'
+        status, _, english = self.request('GET', '/en' + path)
+        self.assertEqual(status, 200)
+        self.assertIn('Compare how jurisdictions handle the same question.', english)
+        self.assertIn('action="/en/search"', english)
+        self.assertIn('href="/workspace?a=cn&amp;b=vn" hreflang="zh-CN"', english)
+        self.assertIn('>Vietnam</option>', english)
+
+        path = '/q/q29?a=cn&b=vn'
+        _, _, chinese = self.request('GET', path)
+        status, _, english = self.request('GET', '/en' + path)
+        self.assertEqual(status, 200)
+        self.assertIn('Save evidence', english)
+        self.assertIn('href="/en/p/', english)
+        for attribute in ('data-evidence', 'data-research-context'):
+            values = re.findall(fr'{attribute}="([^"]+)"', english)
+            self.assertTrue(values)
+            self.assertEqual(values, re.findall(fr'{attribute}="([^"]+)"', chinese))
+        self.assertEqual(before, self.path.read_bytes())
+
+    def test_english_privacy_and_guide_are_available_without_database(self):
+        with mock.patch.object(viewer, 'DB', self.path.parent / 'missing.sqlite'):
+            status, headers, privacy = self.request('GET', '/en/privacy')
+            self.assertEqual(status, 200)
+            self.assertNotIn('Set-Cookie', headers)
+            self.assertNotIn('<script', privacy)
+            for text in ('<h1>Privacy policy</h1>', 'browser history', 'up to eight hours', 'href="/privacy"', 'href="/en/research"'):
+                self.assertIn(text, privacy)
+            status, _, guide = self.request('GET', '/en/guide/agents')
+            self.assertEqual(status, 200)
+            self.assertIn('Prepare the local environment', guide)
+            self.assertIn('>Copy</button>', guide)
+            self.assertIn('公司债务', guide)
 
     def test_library_route_and_source_breadcrumbs(self):
         before = self.path.read_bytes()

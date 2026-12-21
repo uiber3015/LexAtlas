@@ -296,6 +296,7 @@ function browserFixture(width = 390, { height = 700, data: mapData, hash = "" } 
     getBoundingClientRect() { return { width: this.offsetWidth, height: this.offsetHeight, left: 0, top: 0 }; }
   }
   document = new Element("document");
+  document.documentElement = { lang: "zh" };
   document.head = new Element("head"); document.body = new Element("body");
   document.append(document.head, document.body);
   document.createElement = (tag) => new Element(tag);

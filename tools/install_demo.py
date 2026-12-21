@@ -1,7 +1,11 @@
-"""从固定中越样本新建独立阅读库，不接触开发库和案例库。"""
+"""安装随仓库提供的完整数据库，或用 --sample 安装中越样本。"""
 from __future__ import annotations
 
+import argparse
+import hashlib
 import json
+import lzma
+import shutil
 import sqlite3
 import sys
 from contextlib import closing
@@ -14,6 +18,10 @@ from common import SCHEMA, sha256
 from data_pipeline import audit_source
 
 SAMPLE_SHA256 = '6796b75ce6320f65cae49c227ec9332cd3f2a2b6ad6221fc24e738f6ff1f9918'
+FULL_ARCHIVES = {
+    'pilot': '90092251467d4950238d52f799fd12933c760e5c84a58307ba762fc005c8fcc7',
+    'cases': '9c34d4308b9dc85dde051e625dc09e9acf1586c6ab01e17b241758a92fee1f74',
+}
 TOPICS = {
     'cn-company-4': 'q29', 'vn-enterprise-46': 'q29',
     'cn-company-59': 'q5', 'cn-company-67': 'q5',
@@ -56,8 +64,7 @@ def install(data: Path) -> Path:
     source = (data / 'demo.json').read_text(encoding='utf-8')
     if sha256(source) != SAMPLE_SHA256:
         raise ValueError('示例文件与固定版本不符，未创建数据库')
-    if any(data.glob('cases.sqlite*')) or any(data.glob('pilot.sqlite*')):
-        raise FileExistsError('目标目录已有数据库或旧包，请在干净的演示目录运行')
+    require_empty(data)
     target = data / 'pilot.sqlite'
     with TemporaryDirectory(dir=data) as tmp:
         draft = Path(tmp) / target.name
@@ -71,8 +78,48 @@ def install(data: Path) -> Path:
     return target
 
 
+def require_empty(data: Path) -> None:
+    if any(data.glob('cases.sqlite*')) or any(data.glob('pilot.sqlite*')):
+        raise FileExistsError('目标目录已有数据库或旧包，请在干净的项目目录运行')
+
+
+def verify_archive(archive, name: str, expected: str) -> None:
+    digest = hashlib.sha256()
+    while chunk := archive.read(1 << 20):
+        digest.update(chunk)
+    if digest.hexdigest() != expected:
+        raise ValueError(f'{name} 指纹校验失败，请重新下载完整的仓库')
+    archive.seek(0)
+
+
+def install_full(data: Path) -> tuple[Path, Path]:
+    require_empty(data)
+    pilot = data / 'pilot.sqlite'
+    cases = data / 'cases.sqlite'
+    with TemporaryDirectory(dir=data) as tmp:
+        draft = Path(tmp)
+        for name, expected in FULL_ARCHIVES.items():
+            path = data / f'{name}.full.xz'
+            with path.open('rb') as archive:
+                verify_archive(archive, path.name, expected)
+                with lzma.open(archive, 'rb') as compressed, (draft / f'{name}.sqlite').open('xb') as output:
+                    shutil.copyfileobj(compressed, output, 1 << 20)
+        cases.hardlink_to(draft / cases.name)
+        try:
+            pilot.hardlink_to(draft / pilot.name)
+        except OSError:
+            cases.unlink()
+            raise
+    return pilot, cases
+
+
 if __name__ == '__main__':
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--sample', action='store_true', help='仅安装固定中越样本，不安装案例库')
     try:
-        print(install(ROOT / 'data'))
-    except (ValueError, OSError, sqlite3.Error) as exc:
-        raise SystemExit(f'未安装演示库：{exc}') from exc
+        data = ROOT / 'data'
+        paths = (install(data),) if parser.parse_args().sample else install_full(data)
+        for path in paths:
+            print(path)
+    except (ValueError, OSError, EOFError, lzma.LZMAError, sqlite3.Error) as exc:
+        raise SystemExit(f'未安装数据库：{exc}') from exc

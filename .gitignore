@@ -3,6 +3,8 @@ __pycache__/
 /data/*
 !/data/README.md
 !/data/demo.json
+!/data/pilot.full.xz
+!/data/cases.full.xz
 /query.json
 /draft.json
 /.venv/

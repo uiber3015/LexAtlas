@@ -45,8 +45,11 @@
 .lg-button:hover { background: #24536b; border-color: #24536b; }
 .lg-button span { font-size: 20px; font-weight: 400; }
 .lg-button-small { min-height: 43px; padding: 10px 18px; gap: 18px; font-size: 14px; }
-.lg-language { display: inline-flex; align-items: center; min-height: 44px; padding-inline: 12px; margin-inline: auto 0; border: 1px solid var(--lg-line); border-radius: 4px; color: var(--lg-navy); font-size: 13px; font-weight: 600; white-space: nowrap; }
-.lg-language:hover { border-color: var(--lg-teal); color: var(--lg-teal); }
+.lg-languages { display: inline-flex; flex-shrink: 0; align-items: stretch; min-height: 44px; margin-inline: auto 0; border: 1px solid var(--lg-line); border-radius: 4px; font-size: 13px; font-weight: 600; white-space: nowrap; }
+.lg-language, .lg-language-current { display: inline-flex; align-items: center; padding-inline: 10px; border-radius: 3px; }
+.lg-language { color: var(--lg-navy); }
+.lg-language:hover { color: var(--lg-teal); text-decoration: underline; }
+.lg-language-current { background: #eaf1eb; color: #28554e; }
 .lg-menu-toggle { display: none; }
 .lg-hero { padding: 78px 0 82px; }
 .lg-hero-grid { display: grid; grid-template-columns: .9fr 1.1fr; align-items: center; gap: 48px; }
@@ -309,7 +312,7 @@
   .lg-header-inner { min-height: 76px; flex-wrap: wrap; gap: 0; padding-block: 17px; }
   .lg-brand { font-size: 17px; }
   .lg-brand img { width: 36px; height: 36px; }
-  .lg-language + .lg-menu-toggle { margin-inline-start: 10px; }
+  .lg-languages + .lg-menu-toggle { margin-inline-start: 10px; }
   .lg-menu-toggle { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 9px 12px; border: 1px solid #ccd3ce; border-radius: 4px; color: var(--lg-navy); background: transparent; font-size: 13px; cursor: pointer; }
   .lg-menu-lines { width: 16px; height: 10px; border-block: 1px solid currentColor; }
   .lg-menu-toggle[aria-expanded="true"] .lg-menu-lines { height: 1px; border-bottom: 0; }

@@ -14,6 +14,7 @@ import threading
 import time
 from contextvars import ContextVar
 from http.cookies import SimpleCookie
+from html.parser import HTMLParser
 from pathlib import Path
 from urllib.parse import quote
 from functools import lru_cache
@@ -26,6 +27,72 @@ from refined_data import has_table, load_summary, load_relations, load_case_qual
 
 PORT = 8092
 BRAND = "法域经纬"
+UI_REQUEST = ContextVar("ui_request", default="")
+UI_PAGE = re.compile(r"/(?:workspace|library|map|cases|research|privacy|guide/agents|search|audit|graph|read(?:/(?:graph|search|(?:q|p|law)/[^/]+))?|(?:realm|q|p|law|c)/[^/]+)\Z")
+
+
+def ui(chinese: str, english: str) -> str:
+    return english if UI_REQUEST.get() else chinese
+
+
+def language_switch() -> str:
+    return ui('<a class="locale-switch" href="?ui-language" hreflang="en" lang="en">English</a>',
+              '<a class="locale-switch" href="?ui-language" hreflang="zh-CN" lang="zh-CN">中文</a>')
+
+
+class PageLinks(HTMLParser):
+    def __init__(self, markup: str, target: str, english: bool):
+        super().__init__(convert_charrefs=False)
+        self.target, self.english = target, english
+        self.lines = [0, *(match.end() for match in re.finditer('\n', markup))]
+        self.changes = []
+        self.feed(markup)
+        self.close()
+
+    def handle_starttag(self, tag, attrs):
+        if tag not in ('a', 'form'):
+            return
+        raw = self.get_starttag_text()
+        classes = next((value for field, value in attrs if field == 'class'), '') or ''
+        if 'lg-language' in classes.split():
+            return
+        if 'locale-switch' in classes.split():
+            revised = raw.replace('?ui-language', self.target)
+        elif self.english:
+            def prefix(match):
+                field, quoted, single = match.groups()
+                value = quoted if quoted is not None else single
+                if field not in ('href', 'action') or value is None:
+                    return match[0]
+                path = re.split(r'[?#]', value, maxsplit=1)[0]
+                if path != '/' and not UI_PAGE.fullmatch(path):
+                    return match[0]
+                offset = match.start(2 if quoted is not None else 3) - match.start()
+                return match[0][:offset] + '/en' + match[0][offset + (path == '/'):]
+            revised = re.sub(r'''\s+([^\s=/>]+)(?:\s*=\s*(?:"([^"]*)"|'([^']*)'|[^\s>]+))?''', prefix, raw)
+        else:
+            return
+        original = self.get_starttag_text()
+        row, col = self.getpos()
+        start = self.lines[row - 1] + col
+        if revised != original:
+            self.changes.append((start, start + len(original), revised))
+
+
+def page_links(payload: bytes, request: str, english: bool) -> bytes:
+    markup = payload.decode('utf-8')
+    path, sep, query = request.partition('?')
+    if english:
+        target = path[3:] or '/'
+    else:
+        target = '/en' + (path if UI_PAGE.fullmatch(path) else '')
+    links = PageLinks(markup, html.escape(target + sep + query, quote=True), english)
+    parts, cursor = [], 0
+    for start, end, value in links.changes:
+        parts.extend((markup[cursor:start], value))
+        cursor = end
+    parts.append(markup[cursor:])
+    return ''.join(parts).encode('utf-8')
 CASE_DB = Path(os.environ.get("LAW_GRAPH_CASES", DB.with_name("cases.sqlite")))
 CASE_NAME = {"cn": "中国"}
 CASE_CATS = (
@@ -184,6 +251,27 @@ CELL_TEXT = {
     "不适用": ("—", "本题已收窄到其他法域"),
     "已停用": ("—", "本题已停用"),
 }
+CELL_TEXT_EN = {
+    '有摘录': ('View excerpts', ''),
+    '文本未入库': ('Source not in collection', 'The source text is not in this collection. This does not indicate whether a law exists.'),
+    '已入库未筛到': ('No match', 'No candidate provision was found. This does not establish that there is no relevant rule.'),
+    '筛到但摘录未通过核对': ('Source check failed', 'Candidate provisions were found, but no excerpt matched the original text exactly.'),
+    '不适用': ('—', 'This question was limited to other jurisdictions.'),
+    '已停用': ('—', 'This question is no longer active.'),
+}
+LABEL_EN = {'equivalent': 'Similar function', 'different_result': 'Different legal effect', 'incomparable': 'Not directly comparable'}
+
+
+def comparison_label(kind: str, fallback: str) -> str:
+    return (LABEL_EN if UI_REQUEST.get() else LABEL).get(kind, fallback)
+
+
+def cell_label(state: str) -> tuple[str, str]:
+    if UI_REQUEST.get():
+        return CELL_TEXT_EN.get(state, ('Materials pending', ''))
+    return CELL_TEXT.get(state, ('待补材料', ''))
+
+
 EDGE_DIMS = (
     ("common", "法理共性", "共性", "#1f4d3a"),
     ("difference", "制度差异", "差异", "#9a3b24"),
@@ -248,7 +336,7 @@ def source_notice(row, mode: str = "show") -> str:
         return ""
     data = dict(row)
     return (f'<p class="source-note">法域：{esc(SHELF_NAME.get(data.get("jurisdiction"), data.get("jurisdiction", "未知")))} · '
-            f'资料版本：{esc(data.get("in_force_label") or "未知，须回源核实")}。'
+            f'{ui("资料版本：", "Recorded version: ")}{esc(data.get("in_force_label") or "未知，须回源核实")}。'
             f'{esc(data.get("limitation") or "未核实官方版本、修废及所问日期的适用性。")}</p>')
 
 
@@ -259,7 +347,7 @@ def evidence_button(row, *, finding: bool = False, start: int | None = None,
     body = data.get("body") or ""
     digest = hashlib.sha256(body.encode("utf-8")).hexdigest()
     if digest != data.get("body_sha256"):
-        return '<p class="empty">正文哈希不一致，不能加入证据。</p>'
+        return f'<p class="empty">{ui("正文哈希不一致，不能加入证据。", "The body hash does not match. This evidence cannot be saved.")}</p>'
     if finding:
         start, end = data.get("quote_start"), data.get("quote_end")
     else:
@@ -268,7 +356,7 @@ def evidence_button(row, *, finding: bool = False, start: int | None = None,
         return '<p class="empty">引文坐标无法核验，不能加入证据。</p>'
     raw_quote = body[start:end]
     if finding and raw_quote != data.get("quote"):
-        return '<p class="empty">引文与原文不一致，不能加入证据。</p>'
+        return f'<p class="empty">{ui("引文与原文不一致，不能加入证据。", "The quote does not match the source. This evidence cannot be saved.")}</p>'
     pid = data.get("provision_id") if finding else data.get("id")
     status = data.get("status", "source") if finding else "source"
     payload = {
@@ -282,7 +370,7 @@ def evidence_button(row, *, finding: bool = False, start: int | None = None,
         "in_force_label": data.get("in_force_label", ""), "limitation": data.get("limitation", ""),
         "body_sha256": digest,
     }
-    return f'<button type="button" class="research-add" data-evidence="{esc(json.dumps(payload, ensure_ascii=False))}">收藏资料</button>'
+    return f'<button type="button" class="research-add" data-evidence="{esc(json.dumps(payload, ensure_ascii=False))}">{ui("收藏资料", "Save evidence")}</button>'
 
 
 class HTTPProblem(Exception):
@@ -292,7 +380,8 @@ class HTTPProblem(Exception):
 
 
 def missing(label: str):
-    raise HTTPProblem(404, f'<h1>未找到{esc(label)}</h1><p>请检查链接或返回目录。</p>')
+    title = ui(f'未找到{esc(label)}', f'{esc(label)} not found')
+    raise HTTPProblem(404, f'<h1>{title}</h1><p>{ui("请检查链接或返回目录。", "Check the link or return to the catalog.")}</p>')
 
 
 def research_context(query: dict | None = None, *, question: str | None = None,
@@ -325,10 +414,14 @@ def research_context_container(body: str, context: dict | None) -> str:
 
 
 def research_page() -> bytes:
-    return page("资料夹", '<p class="kicker">SAVED MATERIALS / 本地收藏</p><h1>资料夹</h1>'
-                '<p class="lede">收藏用得上的条文，随时回看出处或导出。仅保存在此浏览器，不上传；清理浏览器数据可能丢失收藏。</p>'
-                '<section id="research-workspace" aria-label="收藏的条文"></section>'
-                '<noscript><p>资料夹需要 JavaScript 才能读取浏览器收藏。你仍可<a href="/workspace">查看问题对照</a>或<a href="/library">浏览法规原文</a>。</p></noscript>', current="research")
+    intro = ui('收藏用得上的条文，随时回看出处或导出。仅保存在此浏览器，不上传；清理浏览器数据可能丢失收藏。',
+               'Save provisions to revisit their sources or export them. They stay in this browser and are not uploaded. Export them before clearing browser data.')
+    fallback = ui('资料夹需要 JavaScript 才能读取浏览器收藏。你仍可<a href="/workspace">查看问题对照</a>或<a href="/library">浏览法规原文</a>。',
+                  'JavaScript is required to read saved evidence. You can still <a href="/workspace">browse comparisons</a> or <a href="/library">browse the source library</a>.')
+    return page(ui('资料夹', 'Saved materials'), f'<p class="kicker">{ui("SAVED MATERIALS / 本地收藏", "RESEARCH EVIDENCE")}</p>'
+                f'<h1>{ui("资料夹", "Saved materials")}</h1><p class="lede">{intro}</p>'
+                f'<section id="research-workspace" aria-label="{ui("收藏的条文", "Saved provisions")}"></section>'
+                f'<noscript><p>{fallback}</p></noscript>', current='research')
 
 
 @lru_cache(maxsize=1)
@@ -374,7 +467,7 @@ def cases_conn():
 
 
 def case_place(code: str) -> str:
-    return SHELF_NAME.get(code, CASE_NAME.get(code, code))
+    return place_label(code, SHELF_NAME.get(code, CASE_NAME.get(code, code)))
 
 
 def case_rail() -> str:
@@ -406,14 +499,16 @@ def case_rail() -> str:
         '<aside class="case-rail">'
         "<h2>案例</h2>"
         + "".join(items)
-        + '<p class="foot"><a href="/cases">案例目录</a></p></aside>'
+        + f'<p class="foot"><a href="/cases">{ui("案例目录", "Case collection")}</a></p></aside>'
     )
 
 
 def cases_page(query: dict) -> bytes:
     conn = cases_conn()
     if conn is None:
-        return page("案例", "<p>案例目录尚未建立。</p>", current="cases", mode="show")
+        title = ui('案例检索', 'Case search')
+        message = ui('当前未加载案例库。完整安装包含案例库；中越样本不包含。', 'No case database is loaded. The full installation includes cases; the China and Vietnam sample does not.')
+        return page(title, f'<h1>{title}</h1><p>{message}</p>', current='cases', mode='show')
     allowed = {key for key, _ in CASE_CATS}
     labels = dict(CASE_CATS)
     cat = (query.get("cat") or ["guiding"])[0]
@@ -488,30 +583,30 @@ def cases_page(query: dict) -> bytes:
             f"<b>{esc(plain(row['title']))}</b></a>"
             f'<p class="count">{esc(material["material_label"])}</p></td></tr>'
         )
-    prev_link = f'<a href="{esc(base + "&page=" + str(page_no - 1))}">上一页</a>' if page_no > 1 else "<span></span>"
-    next_link = f'<a href="{esc(base + "&page=" + str(page_no + 1))}">下一页</a>' if page_no < pages else "<span></span>"
+    prev_link = f'<a href="{esc(base + "&page=" + str(page_no - 1))}">{ui("上一页", "Previous page")}</a>' if page_no > 1 else "<span></span>"
+    next_link = f'<a href="{esc(base + "&page=" + str(page_no + 1))}">{ui("下一页", "Next page")}</a>' if page_no < pages else "<span></span>"
     if total:
         listing = (
             f'<table class="case-list">{"".join(items)}</table>'
-            f'<p class="pager">{prev_link}<span>第 {page_no} / {pages} 页 · {total} 件</span>{next_link}</p>'
+            f'<p class="pager">{prev_link}<span>第 {page_no} / {pages}{ui(" 页", " ")} · {total} 件</span>{next_link}</p>'
         )
     else:
-        listing = '<p class="empty">当前筛选未找到案例材料，可清空关键词或切换分类；不代表不存在相关案例。</p>'
+        listing = f'<p class="empty">当前筛选未找到案例材料，可{ui("清空关键词", "Clear keywords")}或切换分类；不代表不存在{ui("相关案例", "Related cases")}。</p>'
     side_options = ''.join(f'<option value="{esc(code)}"{" selected" if code == side else ""}>{esc(case_place(code))} · {sum(counts[code].values())} 件</option>' for code in present)
     cat_options = ''.join(f'<option value="{key}"{" selected" if key == cat else ""}>{esc(label)}</option>' for key, label in CASE_CATS)
-    search_form = ('<form class="case-filter" action="/cases" method="get" role="search" aria-label="案例材料检索">'
-                   f'<label>法域<select name="side">{side_options}</select></label>'
-                   f'<label>分类<select name="cat">{cat_options}</select></label>'
-                   '<label class="case-query" for="case-keywords">案号、标题或焦点关键词'
-                   f'<input id="case-keywords" name="q" value="{esc(keywords)}" placeholder="例如：股东、合同、破产"></label>'
-                   '<button type="submit">查找案例</button></form>')
-    body = ('<p class="kicker">CASE MATERIALS / 案例资料</p><h1>案例检索</h1>'
-            '<p class="lede">在条文之外，查阅相关案件与争点材料。这里是案例线索，不是自动生成的裁判结论。</p>'
+    search_form = (f'<form class="case-filter" action="/cases" method="get" role="search" aria-label="{ui("案例材料检索", "Search case materials")}">'
+                   f'<label>{ui("法域", "Jurisdiction")}<select name="side">{side_options}</select></label>'
+                   f'<label>{ui("分类", "Category")}<select name="cat">{cat_options}</select></label>'
+                   f'<label class="case-query" for="case-keywords">{ui("案号、标题或焦点关键词", "Case number, title, or issue keyword")}'
+                   f'<input id="case-keywords" name="q" value="{esc(keywords)}" placeholder="{ui("例如：股东、合同、破产", "Use source keywords, e.g. 股东, 合同, 破产")}"></label>'
+                   f'<button type="submit">{ui("查找案例", "Find cases")}</button></form>')
+    body = (f'<p class="kicker">{ui("CASE MATERIALS / 案例资料", "CASE MATERIALS")}</p><h1>{ui("案例检索", "Case search")}</h1>'
+            f'<p class="lede">{ui("在条文之外，查阅相关案件与争点材料。这里是案例线索，不是自动生成的裁判结论。", "Browse related cases and issues. Results are research leads, not generated findings about court decisions.")}</p>'
             + search_form + f'<section class="case-block"><div class="case-results-heading"><h2>{esc(case_place(side))} · {esc(labels.get(cat, cat))}</h2>'
-            f'<span class="count">{total} 件材料</span><a href="{esc("/cases?" + urlencode({"side": side, "cat": cat}))}">清空关键词</a></div>'
+            f'<span class="count">{total}{ui(" 件材料", " materials")}</span><a href="{esc("/cases?" + urlencode({"side": side, "cat": cat}))}">{ui("清空关键词", "Clear keywords")}</a></div>'
             + tabs_for(side) + listing + '</section>'
-            '<p class="foot">关键词仅匹配案号、标题与焦点；材料类型、完整性及条文关联须分别核对。不构成法律意见。</p>')
-    return page("案例", body, current="cases", mode="show", back=("/workspace", "返回工作台"))
+            f'<p class="foot">{ui("关键词仅匹配案号、标题与焦点；材料类型、完整性及条文关联须分别核对。不构成法律意见。", "Keywords match case numbers, titles, and issues. Check material type, completeness, and provision links separately. Not legal advice.")}</p>')
+    return page("案例", body, current="cases", mode="show", back=("/workspace", f"{ui('返回工作台', 'Back to workspace')}"))
 
 
 def case_page(case_id: str, query: dict | None = None) -> bytes:
@@ -538,10 +633,10 @@ def case_page(case_id: str, query: dict | None = None) -> bytes:
         citations = citations.replace(url, "")
     blocks = [
         ("争议焦点（库内整理）", row["focus"]),
-        ("裁判要点（库内整理）", row["summary"] if row["origin"] == "guiding" else ""),
+        (f"{ui('裁判', 'Decision')}要点（库内整理）", row["summary"] if row["origin"] == "guiding" else ""),
         ("案件摘要（库内整理）", row["summary"] if row["origin"] != "guiding" else ""),
-        ("基本事实（库内整理）", row["facts"]),
-        ("裁判理由（库内整理）", row["reasoning"]),
+        (f"基本{ui('事实', 'Facts')}（库内整理）", row["facts"]),
+        (f"{ui('裁判', 'Decision')}理由（库内整理）", row["reasoning"]),
         ("库内引用（待核对）", citations),
     ]
     parts = []
@@ -572,20 +667,20 @@ def case_page(case_id: str, query: dict | None = None) -> bytes:
                 for item in unresolved)
             parts.append('<h3>未解析的来源记录</h3><ul>' + items + '</ul>')
     if quality:
-        labels = {"facts": "事实", "issue": "争点", "reasoning": "理由", "holding": "裁判结果"}
+        labels = {"facts": f"{ui('事实', 'Facts')}", "issue": f"{ui('争点', 'Issues')}", "reasoning": "理由", "holding": f"{ui('裁判', 'Decision')}结果"}
         excerpts = ''.join(f'<article><h3>{esc(labels[item["kind"]])}</h3><div class="quote">{esc(item["quote"])}</div>'
                            f'<p class="count">库内 {esc(item["field"])} · Unicode 码点 [{item["start"]}, {item["end"]})</p></article>'
                            for item in quality["passages"])
         if excerpts:
-            parts.append('<details class="case-source-details"><summary>按事实、争点与裁判整理原文片段</summary>'
-                         '<p class="count">模型抽取并回核原文，未作专业审定；不补齐缺失裁判。</p>' + excerpts + '</details>')
+            parts.append(f'<details class="case-source-details"><summary>按{ui("事实", "Facts")}、{ui("争点", "Issues")}与{ui("裁判", "Decision")}整理原文片段</summary>'
+                         f'<p class="count">模型抽取并回核原文，未作专业审定；不补齐缺失{ui("裁判", "Decision")}。</p>' + excerpts + '</details>')
     for label, value in blocks:
         text = display_text(value)
         if text:
             parts.append(f'<h2>{label}</h2><div class="quote">{esc(text)}</div>')
     if row["full_text"]:
         parts.append(f'<h2>{esc(material["material_label"])}</h2>'
-                     '<p class="count">下方保留库内文本，不补写、清洗或截断；未确认是完整裁判。</p>'
+                     f'<p class="count">下方保留库内文本，不补写、清洗或截断；未确认是完整{ui("裁判", "Decision")}。</p>'
                      f'<div class="quote">{esc(row["full_text"])}</div>'
                      f'<details><summary>材料指纹与定位口径</summary><p>SHA-256：{material["body_sha256"]}</p>'
                      f'<p>Unicode 码点数：{len(row["full_text"])}；零基半开坐标，非字节位置。</p></details>')
@@ -600,7 +695,7 @@ def case_page(case_id: str, query: dict | None = None) -> bytes:
         + "</p>"
         + f'<p class="count">{esc(material["material_label"])} · {esc(dict(row).get("court") or "法院未载明")}</p>'
         + '<details class="case-source-details"><summary>材料范围与来源说明</summary>'
-        + '<p>案例为独立研究线索，摘要不得代替裁判原文；材料完整性、程序状态与日期性质尚未核实。</p>'
+        + f'<p>案例为独立研究线索，摘要不得代替{ui("裁判", "Decision")}原文；材料完整性、程序状态与日期性质尚未核实。</p>'
         + (f'<p>完整性信号：{esc("、".join(material["completeness_signals"]))}。</p>' if material["completeness_signals"] else '')
         + '</details>'
         + "".join(parts)
@@ -611,7 +706,7 @@ def case_page(case_id: str, query: dict | None = None) -> bytes:
     path = urlparse(target).path
     if path in ("/cases", "/search", "/read/search"):
         back_href = target
-        back_label = "案例列表" if path == "/cases" else "检索结果"
+        back_label = f"{ui('案例列表', 'Case list')}" if path == "/cases" else f"{ui('检索结果', 'Search results')}"
     return page(plain(row["title"]), body, current="cases", mode="show", back=(back_href, f"返回{back_label}"))
 
 
@@ -702,46 +797,57 @@ def audit_page() -> bytes:
             cases.close()
     except sqlite3.Error:
         case_numbers = {"案例库不可读": 1}
+    labels = {
+        '法律': 'Legal instruments', '条文': 'Provisions', '问题': 'Research questions', '有效摘录': 'Non-rejected excerpts',
+        '摘要': 'Summaries', '引用边': 'Resolved citations', '未解析边': 'Unresolved citations', '孤立条文': 'Orphaned provisions',
+        '摘要跨度不一致': 'Summary span mismatches', '非草稿摘录': 'Non-draft, non-rejected excerpts',
+        '有官方网址的法律': 'Instruments with official URLs', '法律来源行': 'Instrument source records',
+        '综合概括格': 'Research overview cells', '模型推断关系': 'Model-inferred relationships', '版本事件登记': 'Version records',
+        '来源快照登记': 'Source snapshot records', '已停用旧说明': 'Inactive legacy annotations',
+        '正文日期事件（待审）': 'Dates identified in source text (pending review)', '数据库不可读': 'Audit unavailable for this database',
+        '案例': 'Cases', '案例—条文已解析': 'Resolved case-to-provision citations', '案例—条文未解析': 'Unresolved case-to-provision citations',
+        '中国案例脱敏检查': 'Chinese cases checked for redaction', '结构化案例材料': 'Structured case records', '案例库不可读': 'Case database unreadable',
+    }
     def table(values: dict) -> str:
-        return '<table class="nums-table"><tbody>' + "".join(
-            f'<tr><th>{esc(key)}</th><td>{esc(value)}</td></tr>' for key, value in values.items()) + '</tbody></table>'
+        return '<table class="nums-table"><tbody>' + ''.join(
+            f'<tr><th>{esc(ui(key, labels.get(key, key)))}</th><td>{esc(value)}</td></tr>' for key, value in values.items()) + '</tbody></table>'
+    title = ui('数据与来源审计', 'Data and source audit')
+    case_title = ui('案例库', 'Case library')
+    introduction = ui('这里只展示库内计数和机械检查；通过不代表语义、适用条件或法律版本已经审校。研究发现入口与审计分开：研究看问题、条文、案例和缺口；审计看哈希、来源、跨度和状态。',
+                      'This page shows database counts and automated checks. Passing these checks does not verify legal meaning, applicability, or version.')
+    note = ui('正式库和预览库的哈希、版本和发布状态以命令行审计与发布清单为准；本页不写库、不发布、不替代',
+              'Use the command-line audit and release manifest to verify hashes, versions, and release status. This read-only page does not replace')
     body = (
-        '<p class="kicker">机械审计 · 只读</p><h1>数据与来源审计</h1>'
-        '<p class="lede">这里只展示库内计数和机械检查；通过不代表语义、适用条件或法律版本已经审校。'
-        '研究发现入口与审计分开：研究看问题、条文、案例和缺口；审计看哈希、来源、跨度和状态。</p>'
-        '<h2>研究入口</h2><p>'
-        '<a class="chip" href="/workspace">研究工作台</a> '
-        '<a class="chip" href="/research">资料夹</a> '
-        '<a class="chip" href="/cases">案例库</a>'
-        + (' <a class="chip" href="/review">审核</a>' if review_enabled() else '')
-        + '</p>'
-        '<h2>库内计数</h2>' + table(numbers)
-        + '<h2>机械检查</h2>' + table(checks)
-        + ('<h2>案例库</h2>' + table(case_numbers) if case_numbers else '')
-        + '<p class="source-note">正式库和预览库的哈希、版本和发布状态以命令行审计与发布清单为准；'
-          '本页不写库、不发布、不替代 `data_pipeline.py audit --strict`。</p>'
+        f'<p class="kicker">{ui("机械审计 · 只读", "AUTOMATED CHECKS / READ ONLY")}</p><h1>{title}</h1><p class="lede">{introduction}</p>'
+        f'<h2>{ui("研究入口", "Research links")}</h2><p><a class="chip" href="/workspace">{ui("研究工作台", "Research workspace")}</a> '
+        f'<a class="chip" href="/research">{ui("资料夹", "Saved materials")}</a> <a class="chip" href="/cases">{case_title}</a>'
+        + (f' <a class="chip" href="/review">{ui("审核", "Review")}</a>' if review_enabled() else '')
+        + f'</p><h2>{ui("库内计数", "Collection counts")}</h2>' + table(numbers)
+        + f'<h2>{ui("机械检查", "Automated checks")}</h2>' + table(checks)
+        + (f'<h2>{case_title}</h2>' + table(case_numbers) if case_numbers else '')
+        + f'<p class="source-note">{note} <code>data_pipeline.py audit --strict</code>{ui("。", ".")}</p>'
     )
-    return page("数据审计", body, current="audit")
+    return page(title, body, current='audit')
 
 
 def workspace_nav(current: str) -> str:
-    links = [("/workspace", "问题对照", "show"), ("/library", "法规原文", "library"),
-             ("/map", "条文图谱", "map"), ("/cases", "案例检索", "cases")]
+    links = [("/workspace", f"{ui('问题对照', 'Compare')}", "show"), ("/library", f"{ui('法规原文', 'Source library')}", "library"),
+             ("/map", f"{ui('条文图谱', 'Provision map')}", "map"), ("/cases", f"{ui('案例检索', 'Case search')}", "cases")]
     main = "".join(
         f'<a href="{href}" class="{"on" if key == current else ""}"{" aria-current=page" if key == current else ""}>{label}</a>'
         for href, label, key in links)
     return (main + '<span class="nav-divider" aria-hidden="true"></span>'
             f'<a class="nav-utility{" on" if current == "research" else ""}" href="/research"'
-            f'{" aria-current=page" if current == "research" else ""}>资料夹</a>'
+            f'{" aria-current=page" if current == "research" else ""}>{ui("资料夹", "Saved materials")}</a>'
             f'<a class="nav-utility{" on" if current == "agents" else ""}" href="/guide/agents"'
-            f'{" aria-current=page" if current == "agents" else ""}>Agent / Skill</a>')
+            f'{" aria-current=page" if current == "agents" else ""}>Agent / Skill</a>' + language_switch())
 
 
 def page(title: str, body: str, current: str = "", mode: str = "show", back: tuple[str, str] | None = None,
          search_text: str = "", search_query: dict | None = None) -> bytes:
-    notice = ("已审定视图：仅展示已审定的派生说明；原文与版本仍须核实。" if mode == "read" else
-              "审核工作区：原文匹配、语义、条件、翻译及版本须分别核查。" if mode == "review" else
-              "研究预览 · 草稿，非法律意见。请核对原文、适用条件及版本。")
+    notice = (f"{ui('已审定视图：仅展示已审定的派生说明；原文与版本仍须核实。', 'Reviewed view: only reviewed annotations are shown. Verify the source text and version separately.')}" if mode == "read" else
+              f"{ui('审核工作区', 'Review workspace')}：原文匹配、语义、条件、翻译及版本须分别核查。" if mode == "review" else
+              f"{ui('研究预览 · 草稿，非法律意见。请核对原文、适用条件及版本。', 'Research preview. Draft material, not legal advice. Check the source, applicability, and version.')}")
     nav = workspace_nav("library" if current == "reader" else current)
     back_html = ""
     if back:
@@ -758,13 +864,13 @@ def page(title: str, body: str, current: str = "", mode: str = "show", back: tup
                             for key, value in context_params(search_query).items()
                             if key not in ("q", "question_id", "raw_q", "return"))
     html = f"""<!doctype html>
-<html lang="zh">
+<html lang="{ui('zh', 'en')}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/icon.png" type="image/png">
 <script src="/research.js" defer></script>
-<title>{esc(title)}</title>
+<title>{esc(title.removesuffix(BRAND) + "LexAtlas" if UI_REQUEST.get() and title.endswith(BRAND) else title)}</title>
 <style>
 :root {{
   --bg: #f6f5f2;
@@ -1580,21 +1686,21 @@ a:focus-visible, button:focus-visible, input:focus-visible, select:focus-visible
 <link rel="stylesheet" href="/research.css">
 </head>
 <body>
-<a class="skip-link" href="#main">跳到主要内容</a>
+<a class="skip-link" href="#main">{ui('跳到主要内容', 'Skip to main content')}</a>
 <header class="top">
-  <a class="app-brand" href="/" aria-label="法域经纬 LexAtlas 首页"><img src="/icon.png" alt="" width="34" height="34"><span>{BRAND}<small>LexAtlas</small></span></a>
-  <nav class="nav" aria-label="主导航">{nav}</nav>
+  <a class="app-brand" href="/" aria-label="{ui('法域经纬 LexAtlas 首页', 'LexAtlas home')}"><img src="/icon.png" alt="" width="34" height="34">{ui(f'<span>{BRAND}<small>LexAtlas</small></span>', '<span>LexAtlas</span>')}</a>
+  <nav class="nav" aria-label="{ui('主导航', 'Main navigation')}">{nav}</nav>
 </header>
 <main id="main" tabindex="-1" class="app-main">
 <div class="page-tools">{back_html}
-  {'' if current in ('agents', 'cases', 'library') or 'workspace-intro' in body or 'search-question' in body else f'''<form class="find" action="{'/read/search' if mode == 'read' else '/search'}" method="get" role="search" aria-label="全局研究检索">
-    <span class="search-symbol" aria-hidden="true">⌕</span>{search_hidden}<input type="search" name="q" value="{esc(search_text)}" placeholder="查找商事问题、法律或原文关键词" aria-label="检索问题、法律或原文" autocomplete="off" required>
-    <button type="submit">搜索</button>
+  {'' if current in ('agents', 'cases', 'library') or 'workspace-intro' in body or 'search-question' in body else f'''<form class="find" action="{'/read/search' if mode == 'read' else '/search'}" method="get" role="search" aria-label="{ui('全局研究检索', 'Global research search')}">
+    <span class="search-symbol" aria-hidden="true">⌕</span>{search_hidden}<input type="search" name="q" value="{esc(search_text)}" placeholder="{ui('查找商事问题、法律或原文关键词', 'Search questions, laws, or source text')}" aria-label="{ui('检索问题、法律或原文', 'Search questions, laws, or source text')}" autocomplete="off" required>
+    <button type="submit">{ui('搜索', 'Search')}</button>
   </form>'''}
 </div>
 {body}
-<footer class="app-footer"><div class="footer-links"><span>{BRAND} · LexAtlas · 商事法律研究</span><a href="/#usage-notice">使用声明</a><a href="/guide/agents">Agent 接入文档</a></div>{f'<p class="publication-note" role="note">{esc(notice)}</p>' if mode != 'show' else ''}
-<details><summary>数据说明与维护工具</summary><p>原文匹配不等于语义或版本审校。以下为材料状态与内部数据检查，不是法律意见。</p><a href="/audit">数据检查</a> · <a href="/read">已审定材料</a>{' · <a href="/review">审核工作区</a>' if review_enabled() else ''}</details></footer>
+<footer class="app-footer"><div class="footer-links"><span>{ui(BRAND + " · LexAtlas", "LexAtlas")} · {ui('商事法律研究', 'Business law research')}</span><a href="/#usage-notice">{ui('使用声明', 'Usage notice')}</a><a href="/guide/agents">{ui('Agent 接入文档', 'Agent setup guide')}</a><a href="/privacy">{ui('隐私政策', 'Privacy policy')}</a></div>{f'<p class="publication-note" role="note">{esc(notice)}</p>' if mode != 'show' else ''}
+<details><summary>{ui('数据说明与维护工具', 'Data notes and maintenance tools')}</summary><p>{ui('原文匹配不等于语义或版本审校。以下为材料状态与内部数据检查，不是法律意见。', 'A text match does not verify meaning or version. These are material records and internal checks, not legal advice.')}</p><a href="/audit">{ui('数据检查', 'Data checks')}</a> · <a href="/read">{ui('已审定材料', 'Reviewed materials')}</a>{' · <a href="/review">审核工作区</a>' if review_enabled() else ''}</details></footer>
 </main>
 </body></html>"""
     return html.encode("utf-8")
@@ -1803,6 +1909,30 @@ SHELF_NAME = {
     "sg": "新加坡", "nl": "荷兰", "mx": "墨西哥", "ae": "阿联酋",
     "gb": "英国", "ca": "加拿大", "fr": "法国",
 }
+PLACES_EN = dict(zip(SHELF_NAME, (
+    'China', 'South Korea', 'India', 'Saudi Arabia', 'Myanmar', 'Thailand', 'Vietnam',
+    'United States', 'Japan', 'Russia', 'Germany', 'Australia', 'Malaysia', 'Brazil', 'Indonesia',
+    'Singapore', 'Netherlands', 'Mexico', 'United Arab Emirates', 'United Kingdom', 'Canada', 'France',
+)))
+TOPICS_EN = {
+    'company': ('Corporate law and foreign investment', 'Company formation, governance, capital contributions, liquidation, and foreign investment entry.'),
+    'bankruptcy': ('Insolvency', 'Insolvency, restructuring, and creditors’ claims.'),
+    'patent': ('Patents', 'Patent terms, grant requirements, and protection.'),
+    'trademark': ('Trademarks', 'Registered marks, infringement, and prior rights.'),
+    'copyright': ('Copyright', 'Protection of works, software, and employee-created works.'),
+    'labor': ('Employment', 'Contracts, working hours, wages, and disputes.'),
+    'competition': ('Competition', 'Restrictive agreements, dominance, and confusion.'),
+    'tax': ('Tax', 'Corporate income tax and value-added tax.'),
+    'privacy': ('Personal data', 'Processing grounds, notice, deletion, and cross-border transfers.'),
+    'arbitration': ('Arbitration', 'Agreements, interim relief, setting aside, and enforcement.'),
+    'unclassified': ('Other research questions', ''),
+}
+
+
+def place_label(code: str, fallback: str | None = None) -> str:
+    return ui(SHELF_NAME.get(code, code) if fallback is None else fallback, PLACES_EN.get(code, code if fallback is None else fallback))
+
+
 SHELF_ORDER = (
     "cn", "us", "kr", "jp", "vn", "ru", "de", "au", "my", "br", "id",
     "in", "th", "sg", "nl", "mx", "sa", "ae", "gb", "ca", "fr", "mm",
@@ -1893,28 +2023,34 @@ def gap_text(conn, question_id: str, jurisdiction: str, rows: list, mode: str) -
         return ""
     state = cell_states(conn).get((question_id, jurisdiction))
     if state is not None and state["state"] != "有摘录":
-        text = CELL_TEXT.get(state["state"], ("待补材料", ""))[1]
-        return text or "该问题尚无可用摘录。"
+        text = cell_label(state['state'])[1]
+        return text or ui('该问题尚无可用摘录。', 'No usable excerpts for this question.')
     waiting = conn.execute(
         """SELECT COUNT(*) AS n FROM finding
            WHERE question_id = ? AND jurisdiction = ? AND status = 'draft'""",
         (question_id, jurisdiction),
     ).fetchone()["n"]
     if mode == "read" and waiting:
-        return "已形成摘录，尚未完成人工审定。"
+        return ui('已形成摘录，尚未完成人工审定。', 'Excerpts exist but have not passed human review.')
     row = conn.execute(
         "SELECT kind FROM gap WHERE question_id = ? AND jurisdiction = ?",
         (question_id, jurisdiction),
     ).fetchone()
+    fallback = ui('现行文本中未检索到与该问题直接对应的原文。', 'No source passage directly matching this question was found in the available text.')
     if row is None:
         done = conn.execute(
             "SELECT status FROM job WHERE question_id = ? AND side = ?",
             (question_id, jurisdiction),
         ).fetchone()
         if done is None:
-            return "该法域尚未按此问题检索。"
-        return "现行文本中未检索到与该问题直接对应的原文。"
-    return GAP.get(row["kind"], "现行文本中未检索到与该问题直接对应的原文。")
+            return ui('该法域尚未按此问题检索。', 'This jurisdiction has not been searched for this question.')
+        return fallback
+    if UI_REQUEST.get():
+        return {
+            'not_in_candidates': 'No candidate provision was found. Relevant rules may still exist.',
+            'no_verified_quote': 'No excerpt could be verified against the original text. Relevant rules may still exist.',
+        }.get(row['kind'], fallback)
+    return GAP.get(row['kind'], fallback)
 
 
 def badge(status: str) -> str:
@@ -1941,7 +2077,7 @@ def finding_block(row, mode: str, query: dict | None = None, back: str = "") -> 
     if mode == "read" and row["status"] != "accepted":
         return ""
     if mode != "review" and not quote_source_valid(row):
-        return '<p class="source-note">引文坐标、正文哈希或摘录内容未通过核对，可能引文与原文不一致；暂不展示该摘录及派生说明。</p>'
+        return f'<p class="source-note">{ui("引文坐标、正文哈希或摘录内容未通过核对，可能引文与原文不一致；暂不展示该摘录及派生说明。", "The quote location, body hash, or text did not match the source check. The excerpt and its annotation are hidden.")}</p>'
     actions = ""
     mark = badge(row["status"]) if mode == "review" else ""
     if mode == "review" and row["status"] == "draft":
@@ -1961,7 +2097,7 @@ def finding_block(row, mode: str, query: dict | None = None, back: str = "") -> 
         f'<div class="who"><a href="{esc(href)}">{esc(row["number_label"])}{law_html}</a>{mark}</div>'
         f"{gloss}"
         f'<div class="quote">{esc(row["quote"])}</div>{source_notice(row, mode)}'
-        f'<div class="evidence-actions"><a href="{esc(href)}">查看原文与出处 ↗</a>{evidence_button(row, finding=True)}</div>{actions}</article>'
+        f'<div class="evidence-actions"><a href="{esc(href)}">{ui("查看原文与出处", "View original text and source")} ↗</a>{evidence_button(row, finding=True)}</div>{actions}</article>'
     )
 
 
@@ -2002,7 +2138,7 @@ def verdict_block(conn, comparison, question_id: str, mode: str, kicker: str = "
             return '<p class="empty">该对照结论尚未经人工审定。</p>'
         if mode != "review":
             return ""
-        return '<p class="empty">尚未形成双边对照结论。</p>'
+        return f'<p class="empty">{ui("尚未形成双边对照结论。", "No comparison finding has been recorded.")}</p>'
     problem = comparison_dependency_problem(conn, comparison, question_id, accepted_only=mode == "read")
     if problem:
         return f'<p class="source-note">{esc(problem)}</p>'
@@ -2014,7 +2150,7 @@ def verdict_block(conn, comparison, question_id: str, mode: str, kicker: str = "
     kind = comparison["conclusion"] or ""
     return (
         f'<section class="verdict {esc(kind)}">'
-        f'<div class="who"><span class="tag {esc(kind)}">{esc(LABEL.get(kind, kind))}</span>'
+        f'<div class="who"><span class="tag {esc(kind)}">{esc(comparison_label(kind, kind))}</span>'
         f'<span class="lawtag">{esc(kicker)}</span>{mark}</div>'
         f'<p class="note">{esc(comparison["note_zh"])}</p>{actions}</section>'
     )
@@ -2144,8 +2280,8 @@ def pair_box(conn, question_id: str, mode: str, shown: list[str]) -> str:
         text = gloss_face(text)
         if not text:
             text = gap_text(conn, question_id, code, [], mode)
-        lines.append(f'<p class="note">{esc(name)}：{esc(text)}</p>')
-    label = " × ".join(PLACE_NAME[code] for code in shown)
+        lines.append(f'<p class="note">{esc(place_label(code))}{ui("：", ": ")}{esc(text)}</p>')
+    label = " × ".join(place_label(code) for code in shown)
     actions = ""
     if mode == "review" and wide is not None and wide["status"] == "draft":
         actions = ('<details><summary>核对国家笔记全文</summary>'
@@ -2153,22 +2289,22 @@ def pair_box(conn, question_id: str, mode: str, shown: list[str]) -> str:
                    + decision_forms(f"/country_note/{question_id}", "审定国家笔记", "排除国家笔记"))
     return (
         '<section class="verdict pairbox">'
-        f'<div class="who"><span class="lawtag">{esc(label)} · 既有分国资料摘要（非双边结论）</span>{badge(wide["status"]) if wide and mode == "review" else ""}</div>'
-        '<details class="evidence-note"><summary>展开分国笔记（须与下方原文核对）</summary>'
-        '<p class="source-note">此笔记为既有派生材料，不是本次原文匹配结果；内容可能与后续摘录不一致，请逐条核对原文。</p>'
+        f'<div class="who"><span class="lawtag">{esc(label)} · {ui("既有分国资料摘要（非双边结论）", "Existing summaries by jurisdiction (not a comparison finding)")}</span>{badge(wide["status"]) if wide and mode == "review" else ""}</div>'
+        f'<details class="evidence-note"><summary>{ui("展开分国笔记（须与下方原文核对）", "Open jurisdiction notes (check against the sources below)")}</summary>'
+        f'<p class="source-note">{ui("此笔记为既有派生材料，不是本次原文匹配结果；内容可能与后续摘录不一致，请逐条核对原文。", "These notes were prepared earlier and may not match later excerpts. Verify each item against its source.")}</p>'
         f'{"".join(lines)}</details>{actions}</section>'
     )
 
 
 def pair_picker(base: str, a: str, b: str, query: dict | None = None) -> str:
     def options(selected):
-        return '<option value="">不选择</option>' + ''.join(
-            f'<option value="{code}"{" selected" if code == selected else ""}>{esc(name)}</option>' for code, name in PLACE)
+        return f'<option value="">{ui("不选择", "None")}</option>' + ''.join(
+            f'<option value="{code}"{" selected" if code == selected else ""}>{esc(place_label(code, name))}</option>' for code, name in PLACE)
     hidden = ''.join(f'<input type="hidden" name="{key}" value="{esc(value)}">'
                      for key, value in context_params(query).items() if key not in ("a", "b"))
-    return (f'<form class="compare-scope" method="get" action="{esc(base)}" aria-label="对照法域">{hidden}'
-            f'<label>法域一<select name="a">{options(a)}</select></label><span class="scope-versus" aria-hidden="true">与</span>'
-            f'<label>法域二<select name="b">{options(b)}</select></label><button type="submit">切换对照</button></form>')
+    return (f'<form class="compare-scope" method="get" action="{esc(base)}" aria-label="{ui("对照法域", "Comparison jurisdictions")}">{hidden}'
+            f'<label>{ui("法域一", "Jurisdiction A")}<select name="a">{options(a)}</select></label><span class="scope-versus" aria-hidden="true">{ui("与", "vs.")}</span>'
+            f'<label>{ui("法域二", "Jurisdiction B")}<select name="b">{options(b)}</select></label><button type="submit">{ui("切换对照", "Switch jurisdictions")}</button></form>')
 
 
 def question_sentence(question) -> str:
@@ -2181,7 +2317,7 @@ def question_sentence(question) -> str:
 def summary_overview_cell(conn, question_id: str, code: str, mode: str, query: dict | None, back: str) -> str:
     summary = load_summary(conn, question_id, code, accepted_only=mode == "read")
     if summary is None:
-        return '<td class="summary-cell">暂无可用综合概括</td>'
+        return f'<td class="summary-cell">{ui("暂无可用综合概括", "No overview available")}</td>'
     claims = []
     for claim in summary["claims"]:
         sources = {}
@@ -2199,8 +2335,8 @@ def summary_overview_cell(conn, question_id: str, code: str, mode: str, query: d
         claims.append(f'<li><b>{esc(claim["dimension"])} · {esc(claim["subject"])}</b><p>{esc(claim["text"])}</p>'
                       f'<div class="summary-sources">{"".join(links)}</div></li>')
     gaps = summary.get("limitations", [])
-    limited = '<p class="summary-limit">材料边界：' + esc("；".join(gaps)) + '</p>' if gaps else ''
-    details = (f'<details><summary>规则与依据 · {len(claims)} 项</summary><ul>{"".join(claims)}</ul>{limited}</details>') if claims else ''
+    limited = f'<p class="summary-limit">{ui("材料边界：", "Limits of the material: ")}' + esc("；".join(gaps)) + '</p>' if gaps else ''
+    details = (f'<details><summary>{ui("规则与依据", "Rules and sources")} · {len(claims)} 项</summary><ul>{"".join(claims)}</ul>{limited}</details>') if claims else ''
     return f'<td class="summary-cell"><p>{esc(summary["overall"])}</p>{details}</td>'
 
 
@@ -2220,9 +2356,9 @@ def question_overview(conn, question_id: str, mode: str, query: dict | None = No
         law_links = " · ".join(f'<a href="{esc(("/read/law/" if mode == "read" else "/law/") + route_id(law_id) + "?" + urlencode(source_params))}">{esc(title)}</a>'
                                for law_id, title in laws.items())
         if valid:
-            material = f'<strong>{len(valid)}</strong> 条摘录'
+            material = f'<strong>{len(valid)}</strong> {ui("条摘录", "excerpts")}'
         elif stored:
-            material = '来源核对未通过'
+            material = f'{ui("来源核对未通过", "Source check failed")}'
         else:
             material = esc(gap_text(conn, question_id, code, [], mode))
         params = context_params(query)
@@ -2230,22 +2366,22 @@ def question_overview(conn, question_id: str, mode: str, query: dict | None = No
         href = question_base(mode, question_id) + "?" + urlencode(params) + "#comparison-materials"
         selected = code in (left, right)
         overview = summary_overview_cell(conn, question_id, code, mode, query, source_params["return"]) if summaries else ""
-        rows.append(f'<tr class="{"selected" if selected else ""}"><th scope="row"><span class="realm-code">{code.upper()}</span>{esc(name)}</th>'
-                    f'{overview}<td data-label="法律依据">{law_links or "—"}</td><td data-label="收录材料">{material}</td>'
-                    f'<td><a class="overview-open" href="{esc(href)}">{"查看材料" if selected else "加入对照"} <span aria-hidden="true">↗</span></a></td></tr>')
-    title = "全法域对照总览" if summaries else "全法域材料总览"
-    column = "<th>综合概括</th>" if summaries else ""
-    note = "7 个法域 · 综合概括基于现有材料" if summaries else "7 个法域 · 按同一问题查阅"
+        rows.append(f'<tr class="{"selected" if selected else ""}"><th scope="row"><span class="realm-code">{code.upper()}</span>{esc(place_label(code, name))}</th>'
+                    f'{overview}<td data-label="{ui("法律依据", "Source laws")}">{law_links or "—"}</td><td data-label="{ui("收录材料", "Available materials")}">{material}</td>'
+                    f'<td><a class="overview-open" href="{esc(href)}">{ui("查看材料", "View materials") if selected else ui("加入对照", "Add to comparison")} <span aria-hidden="true">↗</span></a></td></tr>')
+    title = f"{ui('全法域对照总览', 'Comparison overview')}" if summaries else f"{ui('全法域材料总览', 'Materials across jurisdictions')}"
+    column = f"<th>{ui('综合概括', 'Overview')}</th>" if summaries else ""
+    note = f"{ui('7 个法域 · 综合概括基于现有材料', '7 jurisdictions · Overviews reflect available material')}" if summaries else f"{ui('7 个法域 · 按同一问题查阅', '7 jurisdictions · Materials for this question')}"
     return ('<section class="question-overview" aria-labelledby="overview-title"><div class="section-heading">'
             f'<h2 id="overview-title">{title}</h2><span>{note}</span></div>'
-            f'<div class="overview-scroll"><table class="overview-table"><thead><tr><th>法域</th>{column}<th>法律依据</th><th>收录材料</th><th><span class="sr-only">操作</span></th></tr></thead>'
+            f'<div class="overview-scroll"><table class="overview-table"><thead><tr><th>{ui("法域", "Jurisdiction")}</th>{column}<th>{ui("法律依据", "Source laws")}</th><th>{ui("收录材料", "Available materials")}</th><th><span class="sr-only">{ui("操作", "Actions")}</span></th></tr></thead>'
             f'<tbody>{"".join(rows)}</tbody></table></div></section>')
 
 
 def question_page(conn, question_id: str, mode: str, query: dict | None = None) -> bytes:
     question = conn.execute("SELECT * FROM question WHERE id = ?", (question_id,)).fetchone()
     if question is None:
-        return missing("该问题")
+        return missing(f"{ui('该问题', 'Question')}")
     number = question_number(question_id)
     left, right = chosen_pair(query)
     shown = [code for code in (left, right) if code]
@@ -2254,23 +2390,23 @@ def question_page(conn, question_id: str, mode: str, query: dict | None = None) 
     params.update(a=left, b=right)
     back = question_base(mode, question_id) + "?" + urlencode(params)
     for jurisdiction in shown:
-        heading = PLACE_NAME[jurisdiction]
+        heading = place_label(jurisdiction)
         rows = findings(conn, question_id, jurisdiction, mode)
         inner = "".join(finding_block(row, mode, query or {"a": [left], "b": [right]}, back) for row in rows) or f'<p class="empty">{esc(gap_text(conn, question_id, jurisdiction, rows, mode))}</p>'
         count = sum(quote_source_valid(row) for row in rows)
-        cells.append(f'<section class="comparison-column" aria-label="{esc(heading)}材料"><h2 class="colhead"><span class="country-heading"><b class="realm-code">{jurisdiction.upper()}</b>{heading}</span><span>{count} 条摘录</span></h2>{inner}</section>')
-    kicker = f"问题 {number}" if number else ""
+        cells.append(f'<section class="comparison-column" aria-label="{esc(heading)}{ui("材料", " materials")}"><h2 class="colhead"><span class="country-heading"><b class="realm-code">{jurisdiction.upper()}</b>{heading}</span><span>{count} {ui("条摘录", "excerpts")}</span></h2>{inner}</section>')
+    kicker = f"{ui('问题', 'Question')} {number}" if number else ""
     body = (
         '<section class="question-heading"><div>'
-        f'<p class="kicker">{esc(kicker)} / 商事法律对照</p>'
+        f'<p class="kicker">{esc(kicker)} / {ui("商事法律对照", "Business law comparison")}</p>'
         f'<h1>{esc(qtitle(question))}</h1></div>'
         f'{pair_picker(question_base(mode, question_id), left, right, query)}</section>'
-        + ('<p class="empty">请选择至少一个支持的问题法域；未支持的法域可在工作台浏览原文。</p>' if not shown else '')
+        + (f'<p class="empty">{ui("请选择至少一个支持的问题法域；未支持的法域可在工作台浏览原文。", "Select at least one supported jurisdiction. Browse the source library for other jurisdictions.")}</p>' if not shown else '')
         + f'<section id="question-background" class="question-context">{question_sentence(question)}</section>'
         + question_overview(conn, question_id, mode, query)
-        + '<div class="section-heading materials-heading" id="comparison-materials"><h2>条文对照</h2><a href="#question-background">问题说明</a></div>'
+        + f'<div class="section-heading materials-heading" id="comparison-materials"><h2>{ui("条文对照", "Compare provisions")}</h2><a href="#question-background">{ui("问题说明", "Research question")}</a></div>'
         f'<div class="board">{"".join(cells)}</div>'
-        '<details class="comparison-notes"><summary>既有对照笔记</summary>'
+        f'<details class="comparison-notes"><summary>{ui("既有对照笔记", "Existing comparison notes")}</summary>'
         f'{pair_box(conn, question_id, mode, shown)}'
         f'{verdict_block(conn, conn.execute("SELECT * FROM comparison WHERE question_id = ?", (question_id,)).fetchone(), question_id, mode, "既有结论的范围须与所选法域核对") if shown == ["cn", "vn"] else ""}'
         f'{aspect_block(conn, question_id, mode) if shown == ["cn", "vn"] else ""}</details>'
@@ -2281,7 +2417,7 @@ def question_page(conn, question_id: str, mode: str, query: dict | None = None) 
     if urlparse(target).path == "/workspace":
         back_params = parse_qs(urlparse(target).query, keep_blank_values=True)
         target = "/workspace?" + urlencode({key: value[0] for key, value in back_params.items()} | {"a": left, "b": right})
-    label = "返回检索结果" if urlparse(target).path in ("/search", "/read/search") else "返回问题目录"
+    label = f"{ui('返回检索结果', 'Back to search results')}" if urlparse(target).path in ("/search", "/read/search") else f"{ui('返回问题目录', 'Back to question catalog')}"
     return page(qtitle(question), research_context_container(body, research_context(query)),
                 current=current, mode=mode, back=(target, label), search_text=(params.get("q") or ""), search_query=query)
 
@@ -2324,7 +2460,7 @@ def chapter_table(anchor, title, lede, questions, law_ids, law_names, comps, cou
         if laws:
             names = " · ".join(law_names.get(law_id, law_id) for law_id in laws)
         else:
-            names = "不在本题"
+            names = f"{ui('不在本题', 'Not in this topic')}"
         head.append(
             f'<th class="{idle.strip()}"><span>{esc(name)}</span><span class="laws">{esc(names)}</span></th>'
         )
@@ -2354,25 +2490,28 @@ def chapter_table(anchor, title, lede, questions, law_ids, law_names, comps, cou
             href = esc(base + urlencode(pair | {"return": back}))
             cell = f'<td data-label="{esc(_name)}"'
             if not laws:
-                cells.append(cell + ' class="blank idle" title="这一主题尚未收录该法域的对应法律，并不表示该法域没有相关规定">—</td>')
+                tooltip = ui('这一主题尚未收录该法域的对应法律，并不表示该法域没有相关规定', 'This collection has no source for this topic and jurisdiction. Relevant rules may still exist.')
+                cells.append(cell + f' class="blank idle" title="{tooltip}">—</td>')
             elif state is not None and state["state"] != "有摘录":
-                label, help_text = CELL_TEXT.get(state["state"], ("待补材料", ""))
+                label, help_text = cell_label(state['state'])
                 cls = "blank idle" if state["state"] in ("不适用", "已停用") else "blank" if state["state"] != "文本未入库" else "pending"
                 cells.append(cell + f' class="{cls}" title="{esc(help_text or state["note"])}">{esc(label)}</td>')
             elif not used:
-                cells.append(cell + ' class="blank" title="这一问不对照该法域">—</td>')
+                cells.append(cell + f' class="blank" title="{ui("这一问不对照该法域", "This question does not compare this jurisdiction.")}">—</td>')
             elif count:
-                cells.append(cell + f'><a href="{href}" aria-label="{esc(_name)} · {esc(qtitle(question))} · {count} 条摘录" title="查阅该问题">{count}</a></td>')
+                cells.append(cell + f'><a href="{href}" aria-label="{esc(_name)} · {esc(qtitle(question))} · {count} {ui("条摘录", "excerpts")}" title="{ui("查阅该问题", "View this question")}">{count}</a></td>')
             elif (question["id"], code) in searched:
-                cells.append(cell + ' class="blank" title="已检索，当前收录文本中未检索到直接对应的原文；不代表该法域没有规定">未命中</td>')
+                tooltip = ui('已检索，当前收录文本中未检索到直接对应的原文；不代表该法域没有规定', 'No direct match in the collection. Relevant rules may still exist.')
+                cells.append(cell + f' class="blank" title="{tooltip}">{ui("未命中", "No match")}</td>')
             else:
-                cells.append(cell + ' class="pending" title="该问题尚无可用摘录；未据此推断作业失败">待补材料</td>')
-        note_title = ' title="来自既有分国笔记"' if from_note else ""
+                tooltip = ui('该问题尚无可用摘录；未据此推断作业失败', 'No usable excerpts yet. This does not indicate that the search failed.')
+                cells.append(cell + f' class="pending" title="{tooltip}">{ui("待补材料", "Materials pending")}</td>')
+        note_title = f' title="{ui("来自既有分国笔记", "From existing jurisdiction notes")}"' if from_note else ""
         rows.append(
             f'<tr data-question="{esc(qtitle(question))}">'
             f'<th><a href="{esc(question_href)}">'
             f'<span class="qnum">{question_number(question["id"])}</span>{esc(qtitle(question))}</a></th>'
-            f'<td><span class="tag {esc(kind)}"{note_title}>{esc(LABEL.get(kind, "待形成"))}</span>'
+            f'<td><span class="tag {esc(kind)}"{note_title}>{esc(comparison_label(kind, ui("待形成", "Pending")))}</span>'
             '</td>'
             + "".join(cells)
             + "</tr>"
@@ -2381,11 +2520,11 @@ def chapter_table(anchor, title, lede, questions, law_ids, law_names, comps, cou
         f'<section class="chapter" id="sec-{esc(anchor)}">'
         '<div class="chapter-head">'
         f"<h3>{esc(title)}<span class=\"count\">{len(questions)}</span></h3>"
-        '<label class="idle-row"><input type="checkbox" data-idle>显示未收录的法域</label>'
+        f'<label class="idle-row"><input type="checkbox" data-idle>{ui("显示未收录的法域", "Show jurisdictions not in the collection")}</label>'
         "</div>"
         f'<p class="lede">{esc(lede)}</p>'
-        f'<div class="matrix-wrap" tabindex="0" role="region" aria-label="{esc(title)}法域材料覆盖表"><table class="matrix"><thead><tr>'
-        "<th>研究问题</th><th>对照材料状态</th>"
+        f'<div class="matrix-wrap" tabindex="0" role="region" aria-label="{esc(title)}{ui("法域材料覆盖表", " coverage table")}"><table class="matrix"><thead><tr>'
+        f"<th>{ui('研究问题', 'Research question')}</th><th>{ui('对照材料状态', 'Comparison material status')}</th>"
         f"{''.join(head)}</tr></thead><tbody>{''.join(rows)}</tbody></table></div>"
         "</section>"
     )
@@ -2453,22 +2592,23 @@ def home(conn, mode: str, query: dict | None = None) -> bytes:
             key = item["key"]
             picked = [row for row in by_id.values() if membership[row["id"]] == key]
             chapters.append((key, item["title"], item.get("lede") or "", picked, item.get("laws", ())))
-    chapters = [chapter for chapter in chapters if chapter[3]]
+    chapters = [(key, *(TOPICS_EN.get(key, (title, lede)) if UI_REQUEST.get() else (title, lede)), picked, laws)
+                for key, title, lede, picked, laws in chapters if picked]
     topic = (got.get("topic") or [chapters[0][0] if chapters else ""])[0]
     if topic not in {chapter[0] for chapter in chapters}:
         topic = chapters[0][0] if chapters else ""
     term = (got.get("term") or [""])[0]
     params = {"a": left, "b": right}
-    options = lambda value: '<option value="">不选择</option>' + ''.join(
-        f'<option value="{code}"{" selected" if code == value else ""}>{esc(name)}</option>' for code, name in PLACE)
-    scope_form = ('<form class="compare-scope" action="/workspace" method="get" aria-label="选择对照法域">'
-                  f'<label>法域一<select name="a">{options(left)}</select></label>'
-                  '<span class="scope-versus" aria-hidden="true">与</span>'
-                  f'<label>法域二<select name="b">{options(right)}</select></label>'
+    options = lambda value: f'<option value="">{ui("不选择", "None")}</option>' + ''.join(
+        f'<option value="{code}"{" selected" if code == value else ""}>{esc(place_label(code, name))}</option>' for code, name in PLACE)
+    scope_form = (f'<form class="compare-scope" action="/workspace" method="get" aria-label="{ui("选择对照法域", "Select jurisdictions to compare")}">'
+                  f'<label>{ui("法域一", "Jurisdiction A")}<select name="a">{options(left)}</select></label>'
+                  f'<span class="scope-versus" aria-hidden="true">{ui("与", "vs.")}</span>'
+                  f'<label>{ui("法域二", "Jurisdiction B")}<select name="b">{options(right)}</select></label>'
                   f'<input type="hidden" name="topic" value="{esc(topic)}">'
                   f'<input type="hidden" name="term" value="{esc(term)}">'
-                  '<button type="submit">更新对照</button></form>')
-    theme_options = ''.join(f'<option value="{esc(key)}">{esc(title)} · {len(picked)} 题</option>'
+                  f'<button type="submit">{ui("更新对照", "Update comparison")}</button></form>')
+    theme_options = ''.join(f'<option value="{esc(key)}">{esc(title)} · {len(picked)} {ui("题", "questions")}</option>'
                             for key, title, _, picked, _ in chapters)
     jumps, chapter_html = [], []
     law_names = dict(conn.execute("SELECT id, title FROM instrument")) | LAW_FACE
@@ -2485,37 +2625,37 @@ def home(conn, mode: str, query: dict | None = None) -> bytes:
             for code in selected:
                 count = side_counts.get((question["id"], code), 0)
                 state = states.get((question["id"], code))
-                label = f"{count} 条摘录" if count else CELL_TEXT.get(state["state"], ("待补材料", ""))[0] if state else "待补材料"
-                material.append(f'<span class="material-state{" available" if count else ""}">{esc(PLACE_NAME[code])}<b>{esc(label)}</b></span>')
+                label = f"{count} {ui('条摘录', 'excerpts')}" if count else cell_label(state['state'] if state else '')[0]
+                material.append(f'<span class="material-state{" available" if count else ""}">{esc(place_label(code))}<b>{esc(label)}</b></span>')
             cards.append(f'<a class="question-card" data-question="{esc(qtitle(question))}" href="{esc(href)}">'
                          f'<span class="qnum">{question_number(question["id"])}</span><span class="question-card-body">'
                          f'<strong>{esc(qtitle(question))}</strong><span class="question-materials">{"".join(material)}</span></span>'
-                         '<span class="question-open">查看对照 <span aria-hidden="true">↗</span></span></a>')
+                         f'<span class="question-open">{ui("查看对照", "Open comparison")} <span aria-hidden="true">↗</span></span></a>')
         matrix = chapter_table("coverage-" + key, title, lede, picked, law_ids, law_names, comps, counts, searched,
                                back, notes, states)
         chapter_html.append(f'<section class="catalog-chapter" id="sec-{esc(key)}"><h3>{esc(title)}</h3>'
                             f'<p class="lede">{esc(lede)}</p><div class="question-cards">{"".join(cards)}</div>'
-                            '<details class="coverage-details"><summary>查看全部法域的材料覆盖</summary>' + matrix + '</details></section>')
-    body = ('<section class="workspace-intro"><div><p class="kicker">商事法律 · 跨法域对照</p>'
-            '<h1>同一个问题，看清不同法域的规定。</h1>'
-            '<p class="lede">选法域、找问题，并列查阅条文与中文说明。每条摘录都能回到原文。</p></div>'
-            '<a class="skill-entry" href="/guide/agents"><span>面向研究者与 Agent</span><b>Skill 接入文档 ↗</b></a></section>'
-            '<section class="workspace-controls" aria-label="对照范围与检索">' + scope_form +
-            '<p class="scope-note">7 个问题法域 · 更多资料见<a href="/library">法规原文</a></p>'
-            '<details class="custom-search" open><summary>从你的商事问题开始</summary>'
+                            f'<details class="coverage-details"><summary>{ui("查看全部法域的材料覆盖", "View coverage across all jurisdictions")}</summary>' + matrix + '</details></section>')
+    body = (f'<section class="workspace-intro"><div><p class="kicker">{ui("商事法律 · 跨法域对照", "BUSINESS LAW / CROSS-JURISDICTION COMPARISON")}</p>'
+            f'<h1>{ui("同一个问题，看清不同法域的规定。", "Compare how jurisdictions handle the same question.")}</h1>'
+            f'<p class="lede">{ui("选法域、找问题，并列查阅条文与中文说明。每条摘录都能回到原文。", "Choose jurisdictions and a question to read provisions and Chinese annotations side by side. Every excerpt links to its source.")}</p></div>'
+            f'<a class="skill-entry" href="/guide/agents"><span>{ui("面向研究者与 Agent", "For researchers and agents")}</span><b>{ui("Skill 接入文档", "Skill setup guide")} ↗</b></a></section>'
+            f'<section class="workspace-controls" aria-label="{ui("对照范围与检索", "Comparison scope and search")}">' + scope_form +
+            f'<p class="scope-note">{ui("7 个问题法域 · 更多资料见", "Compare 7 jurisdictions. For more materials, open the ")}<a href="/library">{ui("法规原文", "Source library")}</a></p>'
+            f'<details class="custom-search" open><summary>{ui("从你的商事问题开始", "Start with a business law question")}</summary>'
             + task_form(query={"a": [left], "b": [right]}) + '</details></section>'
-            '<section class="compare" id="question-catalog"><div class="catalog-heading"><div><h2>研究问题目录</h2>'
-            f'<p class="count">共 {total} 个研究问题 · 按主题浏览，或输入关键词筛选</p></div>'
-            '<label class="catalog-filter" for="catalog-keywords"><span class="sr-only">查找研究问题</span>'
-            f'<input id="catalog-keywords" type="search" value="{esc(term)}" placeholder="筛选问题：股东、专利、住所…" aria-describedby="catalog-status"></label></div>'
+            f'<section class="compare" id="question-catalog"><div class="catalog-heading"><div><h2>{ui("研究问题目录", "Research question catalog")}</h2>'
+            f'<p class="count">{ui("共 ", "")}{total}{ui(" 个研究问题", " research questions")} · {ui("按主题浏览，或输入关键词筛选", "browse by topic or filter by keyword")}</p></div>'
+            f'<label class="catalog-filter" for="catalog-keywords"><span class="sr-only">{ui("查找研究问题", "Find research questions")}</span>'
+            f'<input id="catalog-keywords" type="search" value="{esc(term)}" placeholder="{ui("筛选问题：股东、专利、住所…", "Filter by Chinese keyword, e.g. 股东")}" aria-describedby="catalog-status"></label></div>'
             f'<div class="catalog-layout" data-topic="{esc(topic)}">'
-            f'<label class="catalog-theme" for="catalog-theme">浏览主题<select id="catalog-theme">{theme_options}</select></label>'
-            f'<div class="jumps" aria-label="研究主题">{"".join(jumps)}</div>'
+            f'<label class="catalog-theme" for="catalog-theme">{ui("浏览主题", "Browse topics")}<select id="catalog-theme">{theme_options}</select></label>'
+            f'<div class="jumps" aria-label="{ui("研究主题", "Research topics")}">{"".join(jumps)}</div>'
             '<div class="catalog-content"><p class="count" id="catalog-status" role="status" aria-live="polite"></p>'
-            '<noscript><p>当前展示全部主题；可使用浏览器页内查找。</p></noscript>'
-            + ("".join(chapter_html) if chapters else '<p class="empty">暂未收录研究问题，可前往<a href="/library">法规原文</a>查找。</p>')
+            f'<noscript><p>{ui("当前展示全部主题；可使用浏览器页内查找。", "All topics are shown. Use your browser’s Find command to filter the page.")}</p></noscript>'
+            + ("".join(chapter_html) if chapters else f'<p class="empty">{ui("暂未收录研究问题，可前往", "No research questions in this collection yet. Browse the ")}<a href="/library">{ui("法规原文", "source library")}</a>{ui("查找。", ".")}</p>')
             + '</div></div></section>'
-            '<p class="foot">数量表示已整理的原文条款，不是完整法律答案；待补、未命中或未通过核对，不代表该法域没有规定。</p>'
+            f'<p class="foot">{ui("数量表示已整理的原文条款，不是完整法律答案；待补、未命中或未通过核对，不代表该法域没有规定。", "Counts reflect the source provisions in the collection. Missing or unverified material does not mean a jurisdiction has no relevant rule.")}</p>'
             "<script>(function(){"
             "var buttons=document.querySelectorAll('.jumps button');var chapters=document.querySelectorAll('.catalog-chapter');"
             "var filter=document.getElementById('catalog-keywords');var status=document.getElementById('catalog-status');"
@@ -2525,7 +2665,7 @@ def home(conn, mode: str, query: dict | None = None) -> bytes:
             "function syncScope(){var names=[];['a','b'].forEach(function(key){"
             "var field=scope.elements[key];task.elements[key].value=field.value;"
             "if(field.value)names.push(field.selectedOptions[0].text);});"
-            "task.querySelector('.scope-names').textContent=Array.from(new Set(names)).join('、')||'未选择法域';}"
+            f"task.querySelector('.scope-names').textContent=Array.from(new Set(names)).join('{ui('、', ', ')}')||'{ui('未选择法域', 'No jurisdictions selected')}';}}"
             "scope.addEventListener('change',syncScope);task.addEventListener('submit',syncScope);"
             "function syncBack(link){var u=new URL(link.href);var back=new URL(u.searchParams.get('return'),location.origin);"
             "if(back.searchParams.get('term')===filter.value)return;back.searchParams.set('term',filter.value);"
@@ -2538,14 +2678,14 @@ def home(conn, mode: str, query: dict | None = None) -> bytes:
             "c.querySelectorAll('tr[data-question]').forEach(function(row){row.hidden=!!term&&!row.dataset.question.toLocaleLowerCase().includes(term);"
             "if(!row.hidden&&(term||c.id==='sec-'+selected))row.querySelectorAll('a').forEach(syncBack);});"
             "c.hidden=term?matches===0:c.id!=='sec-'+selected;if(!c.hidden)count+=matches;});"
-            "status.textContent=term?(count?'找到 '+count+' 个研究问题':'没有匹配的问题，试试更短的关键词，或输入完整问题检索。'):'当前主题 '+count+' 个问题';"
+            f"status.textContent=term?(count?'{ui('找到 ', 'Found ')}'+count+'{ui(' 个研究问题', ' research questions')}':'{ui('没有匹配的问题，试试更短的关键词，或输入完整问题检索。', 'No matching questions. Try a shorter Chinese keyword or search with your full question.')}'):'{ui('当前主题 ', 'Questions in this topic: ')}'+count+'{ui(' 个问题', ' questions')}';"
             "theme.value=selected;document.querySelector('.compare-scope [name=topic]').value=selected;document.querySelector('.compare-scope [name=term]').value=filter.value;"
             "}buttons.forEach(function(b){b.addEventListener('click',function(){selected=b.dataset.key;filter.value='';apply();});});"
             "theme.addEventListener('change',function(){selected=theme.value;filter.value='';apply();});"
             "filter.addEventListener('input',apply);apply();"
             "document.querySelectorAll('[data-idle]').forEach(function(input){input.addEventListener('change',function(){input.closest('section').querySelector('.matrix-wrap').classList.toggle('show-idle',input.checked);});});"
             "})();</script>")
-    return page("问题对照 · " + BRAND, body, current="show")
+    return page(f"{ui('问题对照 · ', 'Comparison · ')}" + BRAND, body, current="show")
 
 
 def library_page(conn) -> bytes:
@@ -2572,10 +2712,10 @@ def library_page(conn) -> bytes:
     for row in laws:
         grouped.setdefault(row["jurisdiction"], []).append(row)
     def tile(code: str) -> str:
-        name = SHELF_NAME.get(code, code)
+        name = place_label(code)
         return (
             f'<a href="/realm/{esc(code)}">{mark_badge(code)}'
-            f'<b>{esc(name)}</b><span class="count">{len(grouped[code])} 部</span></a>'
+            f'<b>{esc(name)}</b><span class="count">{len(grouped[code])} {ui("部", "instruments")}</span></a>'
         )
 
     seen = set()
@@ -2592,25 +2732,25 @@ def library_page(conn) -> bytes:
         if not picked_codes:
             continue
         family_html.append(
-            f"<h3>{esc(label)}</h3>"
+            f"<h3>{esc({"大陆法系": ui("大陆法系", "Civil law"), "英美法系": ui("英美法系", "Common law")}.get(label, label))}</h3>"
             f'<div class="tiles">{"".join(tile(code) for code in picked_codes)}</div>'
         )
-    body = ('<p class="kicker">SOURCE LIBRARY / 法规资料</p><h1>法规原文</h1>'
-            '<p class="lede">按法域查找法律文件，阅读条文与来源。原文收录范围大于已整理的问题对照范围。</p>'
-            f'<div class="library-stats"><span><b>{len(grouped)}</b> 个法域</span><span><b>{len(laws)}</b> 份文件</span>'
-            f'<span><b>{totals["articles"]:,}</b> 条原文</span></div>'
-            '<form class="library-search raw-form" action="/search" method="get" role="search" aria-label="法规原文检索">'
-            '<label for="library-keywords">原文关键词</label><input id="library-keywords" name="q" placeholder="例如：董事会、注册资本" required>'
-            '<button type="submit">检索原文与问题</button></form>'
-            '<p class="count">关键词按原文匹配，不自动翻译；资料版本与现行效力须回到来源核实。</p>'
-            '<section class="statutes"><h2>选择法域</h2>' + ''.join(family_html) + '</section>')
-    return page("法规原文 · " + BRAND, body, current="library")
+    body = (f'<p class="kicker">{ui("SOURCE LIBRARY / 法规资料", "SOURCE LIBRARY")}</p><h1>{ui("法规原文", "Source library")}</h1>'
+            f'<p class="lede">{ui("按法域查找法律文件，阅读条文与来源。原文收录范围大于已整理的问题对照范围。", "Browse instruments and provisions by jurisdiction. The source library covers more material than the question catalog.")}</p>'
+            f'<div class="library-stats"><span><b>{len(grouped)}</b>{ui(" 个法域", " jurisdictions")}</span><span><b>{len(laws)}</b>{ui(" 份文件", " instruments")}</span>'
+            f'<span><b>{totals["articles"]:,}</b>{ui(" 条原文", " source records")}</span></div>'
+            f'<form class="library-search raw-form" action="/search" method="get" role="search" aria-label="{ui("法规原文检索", "Search the source library")}">'
+            f'<label for="library-keywords">{ui("原文关键词", "Source-language keyword")}</label><input id="library-keywords" name="q" placeholder="例如：董事会、注册资本" required>'
+            f'<button type="submit">{ui("检索原文与问题", "Search sources and questions")}</button></form>'
+            f'<p class="count">{ui("关键词按原文匹配，不自动翻译；资料版本与现行效力须回到来源核实。", "Search matches original wording without translation. Check the official source for version and current validity.")}</p>'
+            f'<section class="statutes"><h2>{ui("选择法域", "Choose a jurisdiction")}</h2>' + ''.join(family_html) + '</section>')
+    return page(f"{ui('法规原文 · ', 'Source library · ')}" + BRAND, body, current="library")
 
 
 def realm_page(conn, code: str) -> bytes:
     name = SHELF_NAME.get(code)
     if name is None:
-        return missing("该法域")
+        return missing(f"{ui('该法域', 'Jurisdiction')}")
     laws = conn.execute(
         """SELECT i.id, i.title, i.jurisdiction,
                   count(p.id) AS articles,
@@ -2624,7 +2764,7 @@ def realm_page(conn, code: str) -> bytes:
         (code,),
     ).fetchall()
     if not laws:
-        return page(name, "<p>这一法域还没有收录法律。</p>", current="library", mode="show", back=("/library", "返回法规原文"))
+        return page(place_label(code), f"<p>{ui('这一法域还没有收录法律。', 'No laws from this jurisdiction are in the collection yet.')}</p>", current="library", mode="show", back=("/library", f"{ui('返回法规原文', 'Back to source library')}"))
     core = set(MATRIX_LAWS)
     laws = sorted(laws, key=lambda row: (0 if row["id"] in core else 1, row["id"]))
     cards = "".join(law_card(row) for row in laws)
@@ -2642,14 +2782,14 @@ def realm_page(conn, code: str) -> bytes:
     if code == "cn":
         extra = case_rail()
     elif case_n:
-        extra = f'<p class="lede"><a href="/cases?side={esc(code)}">{case_n} 件商事案例</a></p>'
+        extra = f'<p class="lede"><a href="/cases?side={esc(code)}">{case_n} 件{ui("商事案例", "business cases")}</a></p>'
     body = (
         f'<p class="kicker">{esc(MARK_CODE.get(code, code.upper()))}</p>'
-        f"<h1>{esc(name)}</h1>"
-        f'<p class="lede">{len(laws)} 部</p>'
+        f"<h1>{esc(place_label(code))}</h1>"
+        f'<p class="lede">{len(laws)} {ui("部", "instruments")}</p>'
         f'<div class="realm-laws">{cards}</div>{extra}'
     )
-    return page(name, body, current="library", mode="show", back=("/library", "返回法规原文"))
+    return page(place_label(code), body, current="library", mode="show", back=("/library", f"{ui('返回法规原文', 'Back to source library')}"))
 
 
 def like_pattern(text: str) -> str:
@@ -2709,32 +2849,47 @@ def highlight_excerpt(text: str, query: str, radius: int = 28) -> str:
 OUTCOME_LABEL = {"answered": "已找到研究依据", "materials_available": "已找到研究材料", "partial": "部分覆盖", "no_match": "未取得可用摘录",
                  "unsupported_scope": "问题流程不支持请求法域", "needs_clarification": "范围待澄清",
                  "invalid_input": "输入无效", "error": "检索未完成", "excluded": "已按原话排除"}
+OUTCOME_EN = {
+    'answered': ('Research sources found', 'Check the source, scope, and version before relying on these materials.'),
+    'materials_available': ('Research materials found', 'Materials match the catalog question. Legal meaning, applicability, and version still need verification.'),
+    'partial': ('Partial coverage', 'Only some materials were found. Check the gaps, applicability, and version.'),
+    'no_match': ('No usable excerpts', 'No matching excerpt was found. This does not establish that there is no relevant rule.'),
+    'unsupported_scope': ('Question search does not cover this scope', 'The selected jurisdictions were not substituted. You can still look for original text in the source library.'),
+    'needs_clarification': ('Scope needs clarification', 'Narrow the issue or confirm the jurisdictions before relying on results.'),
+    'invalid_input': ('Invalid input', 'Check the original question and selected filters, then try again.'),
+    'error': ('Search did not complete', 'Your input was kept. Try again.'),
+    'excluded': ('Excluded as requested', 'This issue was excluded per the original question.'),
+}
+
+
+def outcome_label(code, fallback='') -> str:
+    return ui(OUTCOME_LABEL.get(code, fallback), OUTCOME_EN.get(code, (fallback, ''))[0])
 
 
 def task_form(raw: str = "", query: dict | None = None, mode: str = "show") -> str:
     got = query or {}
     side = (got.get("jurisdiction") or [""])[0]
-    options = '<option value="">按问题识别范围 / 全部原文</option>' + "".join(
-        f'<option value="{esc(code)}" {"selected" if side == code else ""}>{esc(name)}</option>'
+    options = f'<option value="">{ui("按问题识别范围 / 全部原文", "Infer scope from question / All source texts")}</option>' + "".join(
+        f'<option value="{esc(code)}" {"selected" if side == code else ""}>{esc(place_label(code, name))}</option>'
         for code, name in SHELF_NAME.items())
     company = (got.get("company_type") or [""])[0]
     date = (got.get("date") or [""])[0]
     hidden = "".join(f'<input type="hidden" name="{key}" value="{esc(value)}">'
                      for key, value in context_params(got).items()
                      if key not in ("q", "jurisdiction", "company_type", "date", "question_id", "raw_q", "return"))
-    selected_names = '、'.join(PLACE_NAME[code] for code in chosen_pair(got) if code) if "a" in got or "b" in got else ""
-    scope_hint = (f'<p class="count">当前对照：<span class="scope-names">{esc(selected_names or "未选择法域")}</span>。选择单一法域会替换此范围。</p>'
+    selected_names = ui('、', ', ').join(place_label(code) for code in chosen_pair(got) if code) if "a" in got or "b" in got else ""
+    scope_hint = (f'<p class="count">{ui("当前对照：", "Current comparison: ")}<span class="scope-names">{esc(selected_names or ui("未选择法域", "No jurisdictions selected"))}</span>{ui("。选择单一法域会替换此范围。", ". Selecting one jurisdiction replaces this scope.")}</p>'
                   if "a" in got or "b" in got else "")
-    return (f'<form class="task-form" action="{"/read/search" if mode == "read" else "/search"}" method="get" role="search" aria-label="问题与研究范围">'
-            '<label for="research-question">你想对照什么问题？</label>'
-            f'<textarea id="research-question" name="q" placeholder="例如：股东会和董事会分别决定哪些事项？" aria-describedby="question-help" required>{esc(raw)}</textarea>{hidden}'
-            '<p class="count" id="question-help">检索已有问题摘录与原文线索。</p>'
-            f'<details class="search-options"{" open" if company or date or side else ""}><summary>补充范围与条件（选填）</summary>' + scope_hint +
-            f'<div class="filters"><label>限定单一法域 <select name="jurisdiction">{options}</select></label>'
-            f'<label>公司类型 <input name="company_type" value="{esc(company)}" placeholder="例如：有限责任公司"></label>'
-            f'<label>查明日期 <input type="date" name="date" value="{esc(date)}"></label></div>'
-            '<p class="count">公司类型和日期仅记录条件，不自动验证适用性或历史效力。</p></details>'
-            '<button type="submit">查找对照材料</button></form>')
+    return (f'<form class="task-form" action="{"/read/search" if mode == "read" else "/search"}" method="get" role="search" aria-label="{ui("问题与研究范围", "Research question and scope")}">'
+            f'<label for="research-question">{ui("你想对照什么问题？", "What would you like to compare?")}</label>'
+            f'<textarea id="research-question" name="q" placeholder="{ui("例如：股东会和董事会分别决定哪些事项？", "Enter a question in Chinese, e.g. 股东会和董事会分别决定哪些事项？")}" aria-describedby="question-help" required>{esc(raw)}</textarea>{hidden}'
+            f'<p class="count" id="question-help">{ui("检索已有问题摘录与原文线索。", "Search existing excerpts and source texts. Use Chinese for research questions.")}</p>'
+            f'<details class="search-options"{" open" if company or date or side else ""}><summary>{ui("补充范围与条件（选填）", "Scope and conditions (optional)")}</summary>' + scope_hint +
+            f'<div class="filters"><label>{ui("限定单一法域", "Limit to one jurisdiction")} <select name="jurisdiction">{options}</select></label>'
+            f'<label>{ui("公司类型 ", "Company type ")}<input name="company_type" value="{esc(company)}" placeholder="{ui("例如：有限责任公司", "e.g. 有限责任公司 (limited liability company)")}"></label>'
+            f'<label>{ui("查明日期 ", "Research date ")}<input type="date" name="date" value="{esc(date)}"></label></div>'
+            f'<p class="count">{ui("公司类型和日期仅记录条件，不自动验证适用性或历史效力。", "Company type and date are recorded as research conditions. They do not verify applicability or historical validity.")}</p></details>'
+            f'<button type="submit">{ui("查找对照材料", "Find comparison materials")}</button></form>')
 
 
 def catalog_search(conn, text: str, *, limit: int = 100) -> dict:
@@ -2787,13 +2942,14 @@ def raw_search_page(conn, text: str, jurisdictions: list[str] | None, *, accepte
 def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mode: str = "show") -> bytes:
     got = query or {}
     text = raw or ""
-    blocks = ['<p class="kicker">问题与原文检索</p><h1>查找对照材料</h1>',
+    title = ui('检索', 'Search')
+    blocks = [f'<p class="kicker">{ui("问题与原文检索", "QUESTIONS AND ORIGINAL SOURCES")}</p><h1>{ui("查找对照材料", "Find comparison materials")}</h1>',
               f'<p class="search-question">{esc(text)}</p>' if text.strip() else "",
-              '<details class="search-edit" open><summary>调整问题与检索范围</summary>',
+              f'<details class="search-edit" open><summary>{ui("调整问题与检索范围", "Edit question and search scope")}</summary>',
               task_form(text, got, mode), '</details>']
     if not text.strip():
-        blocks.append('<p class="empty">输入一个商事问题或原文关键词；原文检索不限于问题目录。</p>')
-        return page("检索", "".join(blocks), current="read" if mode == "read" else "show", mode=mode,
+        blocks.append(f'<p class="empty">{ui("输入一个商事问题或原文关键词；原文检索不限于问题目录。", "Enter a business law question in Chinese or a keyword in the source language. Source search covers more than the question catalog.")}</p>')
+        return page(title, "".join(blocks), current="read" if mode == "read" else "show", mode=mode,
                 search_text=text, search_query=got)
     page_no = max(1, min(int(page_no), 100000))
     side = (got.get("jurisdiction") or [""])[0]
@@ -2802,7 +2958,7 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
         sides = list(dict.fromkeys((got.get(key) or [""])[0] for key in ("a", "b") if (got.get(key) or [""])[0]))
     budget_text = (got.get("byte_budget") or ["65536"])[0]
     if not re.fullmatch(r"[1-9]\d{0,6}", budget_text) or int(budget_text) > 1048576:
-        blocks.append('<p class="empty">材料预算须为 1 至 1048576 个 UTF-8 字节。</p>')
+        blocks.append(f'<p class="empty">{ui("材料预算须为 1 至 1048576 个 UTF-8 字节。", "The material budget must be between 1 and 1,048,576 UTF-8 bytes.")}</p>')
         raise HTTPProblem(400, "".join(blocks), search_text=text, mode=mode)
     byte_budget = int(budget_text)
     try:
@@ -2815,58 +2971,68 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
             params = {key: value[0] for key, value in got.items() if value and key not in ("cursor", "return")}
             params.update(q=text, byte_budget=min(1048576, max(65536, byte_budget * 4)))
             href = ("/read/search" if mode == "read" else "/search") + "?" + urlencode(params)
-            blocks.append(f'<p><a href="{esc(href)}">增大材料预算并重新查询首页</a>；完整摘录不会裁剪。</p>')
+            blocks.append(f'<p><a href="{esc(href)}">{ui("增大材料预算并重新查询首页", "Increase material budget and restart search")}</a>；{ui("完整摘录不会裁剪。", "Excerpts will not be shortened.")}</p>')
         if got.get("cursor"):
             params = {key: value[0] for key, value in got.items() if value and key not in ("cursor", "return")}
             params["q"] = text
             href = ("/read/search" if mode == "read" else "/search") + "?" + urlencode(params)
-            blocks.append(f'<p><a href="{esc(href)}">重新查询研究材料首页</a></p>')
+            blocks.append(f'<p><a href="{esc(href)}">{ui("重新查询研究材料首页", "Restart from the first page of research materials")}</a></p>')
         raise HTTPProblem(400, "".join(blocks), search_text=text, mode=mode)
     outcome = result.get("outcome", result.get("status", "error"))
+    message = ui(result.get('message', ''), OUTCOME_EN.get(outcome, OUTCOME_EN['error'])[1])
     if outcome == "invalid_input" or result.get("status") == "error":
-        blocks.append(f'<p class="empty">{esc(result.get("message", "检索未完成"))}</p>')
+        blocks.append(f'<p class="empty">{esc(message or "检索未完成")}</p>')
         raise HTTPProblem(400 if outcome == "invalid_input" else 500, "".join(blocks), search_text=text, mode=mode)
-    blocks.append(f'<h2>{esc(OUTCOME_LABEL.get(outcome, outcome))}</h2><p>{esc(result.get("message", ""))}</p>')
+    blocks.append(f'<h2>{esc(outcome_label(outcome, outcome))}</h2><p>{esc(message)}</p>')
     coverage = result.get("material_coverage") or {}
     if coverage:
-        blocks.append('<section class="source-note" aria-label="材料与任务覆盖">'
-                      f'完整检索取得 {esc(coverage.get("hit_count", 0))} 条问题摘录、'
-                      f'{esc(coverage.get("case_count", 0))} 条案例线索。'
-                      '材料命中不表示法律任务完成：语义支持、条件例外与版本适用性均待复核。</section>')
+        hits, cases_found = esc(coverage.get('hit_count', 0)), esc(coverage.get('case_count', 0))
+        coverage_notice = ui(f'完整检索取得 {hits}{ui(" 条问题摘录", " question excerpts")}、{cases_found} 条案例线索。材料命中不表示法律任务完成：语义支持、条件例外与版本适用性均待复核。',
+                             f'Full search: {hits} excerpts, {cases_found} case leads. Verify legal meaning, exceptions, and applicable versions separately.')
+        blocks.append(f'<section class="source-note" aria-label="{ui("材料与任务覆盖", "Material coverage")}">{coverage_notice}</section>')
     scope = result.get("scope") or {}
-    def names(values) -> str:
-        return "、".join(SHELF_NAME.get(str(v), str(v)) for v in values or []) or "无"
-    blocks.append('<section class="source-note" aria-label="识别范围">'
-                  f'请求范围：{esc(names(scope.get("requested")))}；实际问题范围：{esc(names(scope.get("resolved")))}；'
-                  f'未支持：{esc(names(scope.get("unsupported")))}；排除：{esc(names(scope.get("excluded")))}。'
-                  '原文收录与问题覆盖是不同范围；所问日期及公司形式未自动审校。</section>')
+    def names(values, *, original=False) -> str:
+        if original:
+            return '、'.join(SHELF_NAME.get(str(v), str(v)) for v in values or []) or '无'
+        return ui('、', ', ').join(place_label(str(v)) for v in values or []) or ui('无', 'None')
+    requested, resolved_names, unsupported, excluded = (esc(names(scope.get(key))) for key in ('requested', 'resolved', 'unsupported', 'excluded'))
+    scope_notice = ui(f'请求范围：{requested}；实际问题范围：{resolved_names}；未支持：{unsupported}；排除：{excluded}。原文收录与问题覆盖是不同范围；所问日期及公司形式未自动审校。',
+                      f'Requested: {requested}. Recognized: {resolved_names}. Unsupported: {unsupported}. Excluded: {excluded}. Source coverage differs from question coverage. Research date and company type were not automatically verified.')
+    blocks.append(f'<section class="source-note" aria-label="{ui("识别范围", "Recognized scope")}">{scope_notice}</section>')
     for conflict in scope.get("conflicts", []):
         if conflict.get("parameter") == "sides":
-            detail = (f'原问题提及 {names(conflict.get("text"))}，筛选选择 {names(conflict.get("explicit"))}。'
-                      if conflict.get("text") else f'被选择的 {names(conflict.get("excluded"))} 同时出现在排除范围中。')
-            blocks.append(f'<p class="empty">范围需要确认：{esc(detail)} 当前按筛选范围展示；请调整法域或问题，使两者一致。</p>')
+            mentioned, explicit, rejected = (names(conflict.get(key)) for key in ('text', 'explicit', 'excluded'))
+            detail = (ui(f'原问题提及 {mentioned}，筛选选择 {explicit}。', f'The question mentions {mentioned}, but the filters select {explicit}.')
+                      if conflict.get('text') else ui(f'被选择的 {rejected} 同时出现在排除范围中。', f'{rejected} is both selected and excluded.'))
+            notice = ui('范围需要确认：', 'Check the scope: ') + detail + ui(' 当前按筛选范围展示；请调整法域或问题，使两者一致。', ' Results follow the filters. Adjust the question or the selected jurisdictions to match.')
         else:
-            blocks.append('<p class="empty">指定问题与完整输入不一致。请清除指定问题后重新查找，或确认当前问题范围。</p>')
+            notice = ui('指定问题与完整输入不一致。请清除指定问题后重新查找，或确认当前问题范围。', 'The selected question does not match the full search text. Clear the selection and search again, or confirm the current scope.')
+        blocks.append(f'<p class="empty">{esc(notice)}</p>')
     scope_coverage = result.get("scope_coverage") or []
     if scope_coverage:
-        scope_labels = {"question_flow_supported": "问题流程支持",
-                        "raw_only": "仅收录原文，问题流程无摘录",
-                        "not_collected": "尚未收录",
-                        "question_flow_unavailable": "问题流程不可用"}
-        raw_only_names = names([item.get("jurisdiction") for item in scope_coverage if item.get("status") == "raw_only"])
-        if raw_only_names != "无":
-            blocks.append(f'<p class="source-note">{esc(raw_only_names)}：仅收录原文，暂不支持已整理问题的对照；可在下方继续查找原文。</p>')
-        blocks.append('<details class="search-diagnostics" aria-label="逐法域覆盖与限制"><summary>逐法域覆盖与限制</summary>'
-                      '<p>以下计数仅表示库内存储，不表示材料可用或已经审定；具体争点的材料覆盖见下方。</p><ul>')
+        scope_labels = {'question_flow_supported': ui('问题流程支持', 'Supported by question search'),
+                        'raw_only': ui('仅收录原文，问题流程无摘录', 'Source texts only; no question excerpts'),
+                        'not_collected': ui('尚未收录', 'Not yet in the collection'),
+                        'question_flow_unavailable': ui('问题流程不可用', 'Question search unavailable')}
+        raw_only = [item.get('jurisdiction') for item in scope_coverage if item.get('status') == 'raw_only']
+        if raw_only:
+            note = ui('仅收录原文，暂不支持已整理问题的对照；可在下方继续查找原文。', 'Source texts only. Search them below; curated question comparisons are not available.')
+            blocks.append(f'<p class="source-note">{esc(names(raw_only))}{ui("：", ": ")}{note}</p>')
+        section_label = ui(f'{ui("逐法域覆盖与限制", "Coverage and limitations by jurisdiction")}', 'Coverage and limitations by jurisdiction')
+        introduction = ui(f'以下计数仅表示库内存储，不表示材料可用或已经审定；具体{ui("争点", "Issues")}的材料覆盖见下方。',
+                          'Counts describe the collection, not verified or usable material. See the results below for this issue.')
+        blocks.append(f'<details class="search-diagnostics" aria-label="{section_label}"><summary>{section_label}</summary><p>{introduction}</p><ul>')
         for item in scope_coverage:
-            place = item.get("jurisdiction_name") or SHELF_NAME.get(item.get("jurisdiction"), item.get("jurisdiction", ""))
-            blocks.append(f'<li><b>{esc(place)}</b> · {esc(scope_labels.get(item.get("status"), "覆盖待核实"))}'
-                          f'<p class="count">库内存储：{esc(item.get("raw_instrument_count", 0))} 份原文文件、'
-                          f'{esc(item.get("raw_provision_count", 0))} 条原文、'
-                          f'{esc(item.get("stored_extract_count", 0))} 条摘录记录。</p>'
-                          f'<p>{esc(item.get("sentence", ""))}</p></li>')
+            code = item.get('jurisdiction', '')
+            place = place_label(code, item.get('jurisdiction_name') or SHELF_NAME.get(code, code))
+            instrument_count, provision_count, extract_count = (esc(item.get(key, 0)) for key in ('raw_instrument_count', 'raw_provision_count', 'stored_extract_count'))
+            totals = ui(f'库内存储：{instrument_count} 份原文文件、{provision_count} 条原文、{extract_count} 条摘录记录。',
+                        f'In the collection: {instrument_count} instruments, {provision_count} source records, {extract_count} excerpts.')
+            status = scope_labels.get(item.get('status'), ui('覆盖待核实', 'Coverage unknown'))
+            explanation = f'<p>{esc(item.get("sentence", ""))}</p>' if not UI_REQUEST.get() else ''
+            blocks.append(f'<li><b>{esc(place)}</b> · {esc(status)}<p class="count">{totals}</p>{explanation}</li>')
         if any(item.get("status") == "raw_only" for item in scope_coverage):
-            blocks.append('<li>仅有原文的法域缺少问题流程摘录；“查看此争点”不会自动补齐该法域材料或完成跨法域比较，仍须另行检索、取证与复核。</li>')
+            blocks.append(f'<li>仅有原文的法域缺少问题流程摘录；“{ui("查看此争点", "View this issue")}”不会自动补齐{ui("该法域", "Jurisdiction")}材料或完成跨法域比较，仍须另行检索、取证与复核。</li>')
         blocks.append('</ul></details>')
     for code in scope.get("unsupported", []):
         if code in SHELF_NAME:
@@ -2874,7 +3040,7 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
     clarification_params = {key: value[0] for key, value in got.items()
                             if value and key in ("company_type", "date", "jurisdiction", "a", "b")}
     clarification_scope = scope.get("requested") or scope.get("resolved") or []
-    prefix = names(clarification_scope) + "：" if sides is None and clarification_scope else ""
+    prefix = names(clarification_scope, original=True) + "：" if sides is None and clarification_scope else ""
     clarification_base = "/read/search" if mode == "read" else "/search"
 
     def refinement_href(question: str) -> str:
@@ -2882,34 +3048,34 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
 
     overviews = result.get("overviews") or []
     if overviews:
-        dimension_labels = {"materials_available": "有研究材料", "no_materials": "未找到研究材料",
-                            "unsupported_scope": "问题流程不支持此法域"}
-        blocks.append('<section class="source-note" aria-label="分维度材料总览"><h2>分维度材料总览</h2>'
+        dimension_labels = {"materials_available": f"{ui('有研究材料', 'Research materials available')}", "no_materials": f"{ui('未找到研究材料', 'No research materials found')}",
+                            "unsupported_scope": f"{ui('问题流程不支持此法域', 'Question search does not cover this jurisdiction')}"}
+        blocks.append(f'<section class="source-note" aria-label="{ui("分维度材料总览", "Material overview by issue")}"><h2>{ui("分维度材料总览", "Material overview by issue")}</h2>'
                       '<p>以下题目仅为研究维度。材料数来自完整检索、包含所有材料页，不是当前页数量或完整法律答案；'
                       '不表示各维度都已查到依据，也不表示法律结论完整。已有材料的语义、条件例外与版本适用性仍须逐条复核。</p>')
         for overview in overviews:
-            blocks.append(f'<h3>{esc(overview.get("title", ""))}</h3><p>原话：{esc(overview.get("text", ""))}</p><ol>')
+            blocks.append(f'<h3>{esc(overview.get("title", ""))}</h3><p>{ui("原话：", "Original wording: ")}{esc(overview.get("text", ""))}</p><ol>')
             for dimension in overview.get("dimensions") or []:
                 blocks.append(f'<li><h4>{esc(dimension.get("title", ""))}</h4>'
                               f'<p>{esc(dimension.get("question", ""))}</p><ul>')
                 for item in dimension.get("coverage") or []:
                     place = item.get("jurisdiction_name") or SHELF_NAME.get(item.get("jurisdiction"), item.get("jurisdiction", ""))
-                    blocks.append(f'<li>{esc(place)}：{esc(item.get("hit_count", 0))} 条问题摘录 · '
+                    blocks.append(f'<li>{esc(place)}：{esc(item.get("hit_count", 0))}{ui(" 条问题摘录", " question excerpts")} · '
                                   f'{esc(dimension_labels.get(item.get("status"), "覆盖待核实"))}'
                                   f'<p>{esc(item.get("sentence", ""))}</p></li>')
                 blocks.append('</ul>'
-                              f'<p><a href="{esc(refinement_href(dimension.get("question", "")))}">查看此争点</a></p></li>')
+                              f'<p><a href="{esc(refinement_href(dimension.get("question", "")))}">{ui("查看此争点", "View this issue")}</a></p></li>')
             blocks.append('</ol>')
         blocks.append('</section>')
     clarifications = result.get("clarifications") or []
     if clarifications:
         clarification_note = ('未形成总览的事项可继续细化。以下选项仅用于细化问题，尚未匹配证据。'
                               if overviews else
-                              '请先选择具体争点，再查找已有标注。以下选项仅用于细化问题，尚未匹配证据。')
-        blocks.append('<section class="source-note" aria-label="细化研究问题"><h2>细化研究问题</h2>'
+                              f'请先选择具体{ui("争点", "Issues")}，再查找已有标注。以下选项仅用于细化问题，尚未匹配证据。')
+        blocks.append(f'<section class="source-note" aria-label="{ui("细化研究问题", "Refine the research question")}"><h2>{ui("细化研究问题", "Refine the research question")}</h2>'
                       f'<p>{clarification_note}</p><ol>')
         for item in clarifications:
-            blocks.append(f'<li><p>原话：{esc(item.get("text", ""))}</p>'
+            blocks.append(f'<li><p>{ui("原话：", "Original wording: ")}{esc(item.get("text", ""))}</p>'
                           f'<p class="count">{esc(item.get("reason", ""))}</p>')
             options = item.get("options") or []
             if options:
@@ -2919,13 +3085,14 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
                     blocks.append(f'<li><a href="{esc(href)}">{esc(option.get("title", ""))}</a></li>')
                 blocks.append('</ul>')
             else:
-                blocks.append('<p class="empty">暂无可选研究问题，请在上方输入中补充具体争点后重新查询。</p>')
+                blocks.append(f'<p class="empty">暂无可选研究问题，请在上方输入中补充具体{ui("争点", "Issues")}后重新查询。</p>')
             blocks.append('</li>')
         blocks.append('</ol></section>')
     intents = result.get("intents") or []
-    blocks.append('<details class="search-diagnostics"><summary>查看问题识别详情</summary><h2>分问题覆盖</h2><ol>' + "".join(
-        f'<li>{esc(item.get("text", ""))} · {esc(OUTCOME_LABEL.get(item.get("status"), "范围待澄清"))} '
-        f'<span class="count">原句位置 {esc(item.get("start"))} 至 {esc(item.get("end"))}</span></li>' for item in intents) + '</ol></details>')
+    blocks.append(f'<details class="search-diagnostics"><summary>{ui("查看问题识别详情", "View question matching details")}</summary>'
+                  f'<h2>{ui("分问题覆盖", "Coverage by question")}</h2><ol>' + ''.join(
+        f'<li>{esc(item.get("text", ""))} · {esc(outcome_label(item.get("status"), ui("范围待澄清", "Scope needs clarification")))} '
+        f'<span class="count">{ui("原句位置 ", "Original text positions ")}{esc(item.get("start"))}{ui(" 至 ", " to ")}{esc(item.get("end"))}</span></li>' for item in intents) + '</ol></details>')
     resolved = [code for code in scope.get("resolved", []) if code in PLACE_NAME]
     requested_raw = list(dict.fromkeys(sides or scope.get("requested", [])))
     excluded_raw = set(scope.get("excluded", [])) if not sides else set()
@@ -2963,15 +3130,15 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
             params = context_params(pair_query)
             params.pop("question_id", None)
             links = ''.join(f'<a class="question-card" href="{esc(question_base(mode, item["id"]) + "?" + urlencode(params))}">'
-                            f'<strong>{esc(qtitle(item))}</strong><span class="question-open">查看对照 ↗</span></a>' for item in matches)
-            blocks.insert(5, '<section class="catalog-suggestions"><h2>目录中包含这个关键词的问题</h2>'
-                          '<p class="count">这是题名匹配，不是检索结论；选择具体问题后查看所选法域的材料。</p>'
+                            f'<strong>{esc(qtitle(item))}</strong><span class="question-open">{ui("查看对照", "Open comparison")} ↗</span></a>' for item in matches)
+            blocks.insert(5, f'<section class="catalog-suggestions"><h2>{ui("目录中包含这个关键词的问题", "Catalog questions matching the keyword")}</h2>'
+                          f'<p class="count">{ui("这是题名匹配，不是检索结论；选择具体问题后查看所选法域的材料。", "These titles match your keyword. Open a question to view the material for each selected jurisdiction.")}</p>'
                           f'<div class="question-cards">{links}</div></section>')
-    blocks.append('<nav class="result-jumps" aria-label="检索结果导航"><a href="#question-evidence">问题依据</a>'
-                  '<a href="#raw-evidence">原文检索</a><a href="/research">资料夹</a></nav>')
-    blocks.append('<section id="question-evidence"><h2>问题依据</h2>')
+    blocks.append(f'<nav class="result-jumps" aria-label="{ui("检索结果导航", "Search result navigation")}"><a href="#question-evidence">{ui("问题依据", "Question evidence")}</a>'
+                  f'<a href="#raw-evidence">{ui("原文检索", "Source search")}</a><a href="/research">{ui("资料夹", "Saved materials")}</a></nav>')
+    blocks.append(f'<section id="question-evidence"><h2>{ui("问题依据", "Question evidence")}</h2>')
     if len(resolved) > 2:
-        blocks.append('<p class="count">完整检索按全部所选法域查找，本页按材料预算展示，可继续翻页；问题对照页一次最多选择两个法域。</p>')
+        blocks.append(f'<p class="count">{ui("完整检索按全部所选法域查找，本页按材料预算展示，可继续翻页；问题对照页一次最多选择两个法域。", "Search covers all selected jurisdictions. Use the next page for more results. The comparison view shows up to two jurisdictions at a time.")}</p>')
     titles = {question["id"]: qtitle(question) for question in conn.execute("SELECT * FROM question")}
     groups = {}
     seen = set()
@@ -2992,47 +3159,50 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
         params = context_params(pair_query)
         params.pop("question_id", None)
         href = question_base(mode, qid) + "?" + urlencode(params)
-        blocks.append(f'<section class="question-result"><h3><a href="{esc(href)}">{esc(titles.get(qid, qid))} · 查看法域对照</a></h3>'
-                      f'<p class="count">{len(cards)} 条问题摘录</p>{"".join(cards)}</section>')
+        blocks.append(f'<section class="question-result"><h3><a href="{esc(href)}">{esc(titles.get(qid, qid))} · {ui("查看法域对照", "Open jurisdiction comparison")}</a></h3>'
+                      f'<p class="count">{len(cards)}{ui(" 条问题摘录", " question excerpts")}</p>{"".join(cards)}</section>')
     if not seen:
         overview_has_materials = any(item.get("hit_count") for overview in overviews
                                      for dimension in overview.get("dimensions") or []
                                      for item in dimension.get("coverage") or [])
-        message = ('当前材料页没有问题摘录；完整检索的材料数量见上方，案例线索见页尾。'
+        message = (f'{ui("当前材料页没有问题摘录；完整检索的材料数量见上方，案例线索见页尾。", "No excerpts are shown on this page. Full-search counts appear above, and case leads are at the bottom.")}'
                    if coverage.get("hit_count") or overview_has_materials else
-                   '本次没有可展示的问题摘录，不表示不存在相关法律。可继续调整下方原文关键词。')
+                   ui('本次没有可展示的问题摘录，不表示不存在相关法律。可继续调整下方原文关键词。', 'No question excerpts to show. Relevant law may still exist. Try a source-language keyword below.'))
         blocks.append(f'<p class="empty">{message}</p>')
     for gap in result.get("gaps", []):
         label = " · ".join(value for value in (titles.get(gap.get("question_id"), ""),
                                               SHELF_NAME.get(gap.get("jurisdiction"), "")) if value)
-        blocks.append(f'<p class="empty">待补材料：{esc(label)} {esc(gap.get("sentence", gap.get("message", gap.get("kind", "候选不足"))))}</p>')
+        blocks.append(f'<p class="empty">{ui("待补材料", "Materials pending")}：{esc(label)} {esc(gap.get("sentence", gap.get("message", gap.get("kind", "候选不足"))))}</p>')
     pagination = result.get("pagination") or {}
     if pagination:
-        pager = [f'<span>问题摘录与案例线索共 {esc(pagination.get("total_count", 0))} 条 · '
-                 f'本页 {esc(pagination.get("returned_count", 0))} 条 · '
-                 f'后续 {esc(pagination.get("remaining_count", 0))} 条</span>']
+        total_materials, shown, remaining = (esc(pagination.get(key, 0)) for key in ('total_count', 'returned_count', 'remaining_count'))
+        counts = ui(f'问题摘录与案例线索共 {total_materials} 条 · 本页 {shown} 条 · 后续 {remaining} 条',
+                    f'Excerpts and case leads: {total_materials} total · {shown} on this page · {remaining} remaining')
+        pager = [f'<span>{counts}</span>']
         if pagination.get("next_cursor"):
             href = search_base + "?" + urlencode(dict(back_params, page=page_no, cursor=pagination["next_cursor"]))
-            pager.append(f'<a href="{esc(href)}">下一页研究材料</a>')
+            pager.append(f'<a href="{esc(href)}">{ui("下一页研究材料", "Next page of research materials")}</a>')
         if got.get("cursor"):
             params = {key: value for key, value in back_params.items() if key != "cursor"}
             href = search_base + "?" + urlencode(dict(params, page=page_no))
-            pager.append(f'<a href="{esc(href)}">返回研究材料首页</a>')
-        blocks.append('<nav class="pager" aria-label="研究材料分页">' + "".join(pager) + '</nav>')
+            pager.append(f'<a href="{esc(href)}">{ui("返回研究材料首页", "Back to first page of materials")}</a>')
+        blocks.append(f'<nav class="pager" aria-label="{ui("研究材料分页", "Research materials pages")}">' + "".join(pager) + '</nav>')
     blocks.append('</section>')
-    blocks.append(f'<section id="raw-evidence"><h2>原文检索 · {esc(names(raw_scope)) if raw_scope is not None else "全库"}</h2>'
-                  '<p class="lede">原文命中为候选，不自动成为审定结论。可以单独调整原文关键词，完整问题与研究范围保持不变。</p>')
+    raw_scope_label = esc(names(raw_scope)) if raw_scope is not None else ui('全库', 'Entire collection')
+    raw_notice = ui('原文命中为候选，不自动成为审定结论。可以单独调整原文关键词，完整问题与研究范围保持不变。',
+                    'Source matches are candidates, not reviewed findings. Change the keyword without changing the original question or research scope.')
+    blocks.append(f'<section id="raw-evidence"><h2>{ui("原文检索 · ", "Source search · ")}{raw_scope_label}</h2><p class="lede">{raw_notice}</p>')
     raw_hidden = "".join(f'<input type="hidden" name="{esc(key)}" value="{esc(value)}">'
                          for key, value in back_params.items() if key != "raw_q")
-    blocks.append(f'<form class="raw-form" action="{search_base}" method="get" role="search" aria-label="独立原文检索">{raw_hidden}'
-                  '<label for="raw-keywords">原文关键词</label>'
+    blocks.append(f'<form class="raw-form" action="{search_base}" method="get" role="search" aria-label="独立{ui("原文检索", "Source search")}">{raw_hidden}'
+                  f'<label for="raw-keywords">{ui("原文关键词", "Source-language keyword")}</label>'
                   f'<input id="raw-keywords" name="raw_q" value="{esc(raw_text)}" aria-describedby="raw-help" required>'
-                  '<button type="submit">更新原文结果</button></form>'
-                  '<p class="count" id="raw-help">建议使用较短的原文词语。词法检索不自动翻译，也不等于法律含义匹配。</p>')
+                  f'<button type="submit">{ui("更新原文结果", "Update source results")}</button></form>'
+                  f'<p class="count" id="raw-help">{ui("建议使用较短的原文词语。词法检索不自动翻译，也不等于法律含义匹配。", "Try shorter source-language terms. Literal matching does not translate terms or verify that legal meanings match.")}</p>')
     if source_error:
-        blocks.append(f'<p class="empty">原文检索需要调整：{esc(source_error)} 上方问题依据与完整输入已保留；请缩短原文关键词重试。</p>')
+        blocks.append(f'<p class="empty">{ui("原文检索", "Source search")}需要调整：{esc(source_error)} 上方{ui("问题依据", "Question evidence")}与完整输入已保留；请缩短{ui("原文关键词", "Source-language keyword")}重试。</p>')
     if source.get("warnings"):
-        blocks.append('<details class="search-diagnostics"><summary>检索方式与限制</summary><ul>'
+        blocks.append(f'<details class="search-diagnostics"><summary>{ui("检索方式与限制", "Search method and limits")}</summary><ul>'
                       + ''.join(f'<li>{esc(warning)}</li>' for warning in source["warnings"]) + '</ul></details>')
     back = search_base + "?" + urlencode(dict(back_params, page=page_no))
     for item in source["rows"]:
@@ -3043,43 +3213,46 @@ def search_page(conn, raw: str, page_no: int = 1, query: dict | None = None, mod
                       f'<div class="quote">{highlight_excerpt(row.get("body", ""), raw_text)}</div>{source_notice(row, mode)}'
                       f'{evidence_button(row)}</article>')
     if raw_needs_refinement:
-        message = ('问题含有排除项，未自动按整句检索原文。请在此输入要查的原文关键词；上方问题依据和排除范围已保留。'
-                   if raw_has_exclusions else
-                   '分维度材料总览已在上方展示，材料与缺口按完整检索统计；未自动按宽泛原话检索原文。'
-                   '可查看具体争点的材料，或在此输入明确的原文关键词独立查询。'
-                   if overviews else
-                   '问题尚待细化，未自动按宽泛原话检索原文。请选择上方具体争点，或在此输入明确的原文关键词后查询。')
+        if raw_has_exclusions:
+            message = ui('问题含有排除项，未自动按整句检索原文。请在此输入要查的原文关键词；上方问题依据和排除范围已保留。',
+                         'The question excludes some material, so its full text was not used for source search. Enter a source-language keyword here. The evidence and exclusions above are unchanged.')
+        elif overviews:
+            message = ui('分维度材料总览已在上方展示，材料与缺口按完整检索统计；未自动按宽泛原话检索原文。可查看具体争点的材料，或在此输入明确的原文关键词独立查询。',
+                         'The overview above covers the full question search. The broad wording was not used for source search. Open a specific issue or enter a source-language keyword here.')
+        else:
+            message = ui('问题尚待细化，未自动按宽泛原话检索原文。请选择上方具体争点，或在此输入明确的原文关键词后查询。',
+                         'The question is too broad for an automatic source search. Select a specific issue above or enter a source-language keyword here.')
         blocks.append(f'<p class="empty">{message}</p>')
     elif not source["rows"] and not source_error:
-        blocks.append('<p class="empty">该原文检索未命中。可用较短的原文关键词继续查找；不代表该法域没有规定。</p>')
+        blocks.append(f'<p class="empty">{ui("该原文检索未命中。可用较短的原文关键词继续查找；不代表该法域没有规定。", "No source text matched. Try a shorter keyword in the source language. Relevant rules may still exist.")}</p>')
     total = source["total"]
-    pager = [f'<span>原文共 {total} 处 · 第 {page_no} / {last_page} 页</span>']
-    for number, label in ((page_no - 1, "上一页"), (page_no + 1, "下一页")):
+    pager = [f'<span>{ui("原文共 ", "Source matches: ")}{total}{ui(" 处 · 第 ", " · Page ")}{page_no} / {last_page}{ui(" 页", " ")}</span>']
+    for number, label in ((page_no - 1, f"{ui('上一页', 'Previous page')}"), (page_no + 1, f"{ui('下一页', 'Next page')}")):
         if number > 0 and ((number < page_no) or page_no * 24 < total):
             params = dict(back_params, page=number)
             pager.append(f'<a href="{esc(("/read/search" if mode == "read" else "/search") + "?" + urlencode(params))}">{label}</a>')
     if not source_error:
-        blocks.append('<nav class="pager" aria-label="原文结果分页">' + "".join(pager) + '</nav>')
+        blocks.append(f'<nav class="pager" aria-label="{ui("原文结果分页", "Source result pages")}">' + "".join(pager) + '</nav>')
     blocks.append('</section>')
     cases = result.get("cases") or []
     if isinstance(cases, dict):
         cases = cases.get("rows", cases.get("hits", []))
     if cases:
-        blocks.append('<h2>案例线索（独立，未经法律结论审校）</h2>')
+        blocks.append(f'<h2>{ui("案例线索（独立，未经法律结论审校）", "Case leads (separate and not legally reviewed)")}</h2>')
         detail_query = urlencode({"return": back})
         for case in cases:
             blocks.append(f'<p><a href="/c/{route_id(case.get("id", ""))}?{detail_query}">{esc(case.get("title", ""))}</a> · '
                           f'{esc(case.get("jurisdiction", ""))} · {esc(case.get("material_label", "材料类型待核实"))} · '
                           f'{esc(case.get("match_reason", case.get("reason", "匹配理由未提供")))} · 关联待复核</p>')
     body = research_context_container("".join(blocks), research_context(got, question=text, result=result))
-    return page("检索", body, current="read" if mode == "read" else "show", mode=mode,
+    return page(title, body, current="read" if mode == "read" else "show", mode=mode,
                 search_text=text, search_query=got)
 
 
 def law_page(conn, instrument_id: str, mode: str = "show", query: dict | None = None) -> bytes:
     law = conn.execute("SELECT * FROM instrument WHERE id = ?", (instrument_id,)).fetchone()
     if law is None:
-        return missing("该法律")
+        return missing(f"{ui('该法律', 'Law')}")
     rows = conn.execute(
         f"""SELECT p.id, p.number, p.number_label, p.body, p.body_sha256,
                   d.gloss_zh, d.status, d.quote, d.quote_start, d.quote_end
@@ -3104,13 +3277,13 @@ def law_page(conn, instrument_id: str, mode: str = "show", query: dict | None = 
     body = (
         f'<p class="kicker">{esc(law["title"])}</p>'
         f'<h1>{esc(name)}</h1>'
-        f'<p class="lede">{len(rows)} 条</p>{source_notice(law, mode)}'
+        f'<p class="lede">{len(rows)} {ui("条", "provisions")}</p>{source_notice(law, mode)}'
         f'<div class="catalog">{"".join(items)}</div>'
     )
     got = query or {}
     fallback = "/read" if mode == "read" else "/realm/" + route_id(law["jurisdiction"])
     target = safe_return((got.get("return") or [fallback])[0], fallback)
-    label = "返回研究上下文" if got.get("return") or mode == "read" else "返回法域目录"
+    label = f"{ui('返回研究上下文', 'Back to research')}" if got.get("return") or mode == "read" else f"{ui('返回法域目录', 'Back to jurisdiction contents')}"
     return page(name, body, current="read" if mode == "read" else "library", mode=mode,
                 back=(target, label), search_text=(got.get("q") or [""])[0], search_query=got)
 
@@ -3147,14 +3320,15 @@ def read_home(conn) -> bytes:
         items.append(
             f'<a class="qrow" href="/read/q/{route_id(question["id"])}">'
             f'<span class="qnum">{question_number(question["id"])}</span><span>{esc(qtitle(question))}</span>'
-            f'<span class="count">{counts[question["id"]]} 条已审定摘录</span></a>'
+            f'<span class="count">{counts[question["id"]]}{ui(" 条已审定摘录", " reviewed excerpts")}</span></a>'
         )
-    body = ('<h1>已审定摘录</h1>'
-            f'<p class="lede">{len(questions)} 个问题有已审定摘录；仅展示原记录已审定的材料，版本与适用性仍须核实。</p>'
-            + (f'<div class="qlist">{"".join(items)}</div>' if items else
-               '<section class="empty"><h2>暂无已审定摘录</h2><p>当前研究材料仍待审核，不会以草稿补齐此视图。</p>'
-               '<a href="/workspace">前往研究工作台查看待审资料</a></section>'))
-    return page("已审定摘录", body, current="read", mode="read")
+    title = ui('已审定摘录', 'Reviewed excerpts')
+    description = ui(f'{len(questions)} 个问题有已审定摘录；仅展示原记录已审定的材料，版本与适用性仍须核实。',
+                     f'Questions with reviewed excerpts: {len(questions)}. Only records marked reviewed are shown. Verify version and applicability separately.')
+    empty = ui('<section class="empty"><h2>暂无已审定摘录</h2><p>当前研究材料仍待审核，不会以草稿补齐此视图。</p><a href="/workspace">前往研究工作台查看待审资料</a></section>',
+               '<section class="empty"><h2>No reviewed excerpts yet</h2><p>Draft materials are still awaiting review and are not shown here.</p><a href="/workspace">Browse draft materials in the workspace</a></section>')
+    body = f'<h1>{title}</h1><p class="lede">{description}</p>' + (f'<div class="qlist">{"".join(items)}</div>' if items else empty)
+    return page(title, body, current='read', mode='read')
 
 
 def article_html(body: str, start: int | None, end: int | None) -> str:
@@ -3177,7 +3351,7 @@ def neighbors(conn, provision_id: str, start: int | None = None, end: int | None
         (provision_id,),
     ).fetchone()
     if row is None:
-        return missing("该条文")
+        return missing(f"{ui('该条文', 'Provision')}")
     outgoing = conn.execute(
         """SELECT e.src_id, e.snippet, e.status, e.dst_id, p.id AS target_id, p.number_label
            FROM edge e LEFT JOIN provision p ON p.id = e.dst_id
@@ -3193,7 +3367,7 @@ def neighbors(conn, provision_id: str, start: int | None = None, end: int | None
 
     def links(items, outbound: bool) -> str:
         if not items:
-            return '<p class="empty">无</p>'
+            return f'<p class="empty">{ui("无", "None")}</p>'
         drawn = []
         for item in items:
             source_body = row["body"] if outbound else item["body"]
@@ -3204,12 +3378,12 @@ def neighbors(conn, provision_id: str, start: int | None = None, end: int | None
                 drawn.append(f'<span class="chip" style="--c:#9a3b24">{esc(item["snippet"])} · 跨法律错连已隔离，目标待确认</span>')
                 continue
             if item["status"] != "resolved":
-                drawn.append(f'<span class="chip" style="--c:#8a847c">{esc(item["snippet"])} · 目标未确认</span>')
+                drawn.append(f'<span class="chip" style="--c:#8a847c">{esc(item["snippet"])} · {ui("目标未确认", "Target unconfirmed")}</span>')
                 continue
             if outbound and item["target_id"]:
                 drawn.append(f'<a class="chip" style="--c:#1f4d3a" href="{esc(provision_href(item["target_id"], mode, query, back=back))}">{esc(item["number_label"])}</a>')
             elif outbound:
-                drawn.append(f'<span class="chip" style="--c:#8a847c">{esc(item["snippet"])} · 目标未收录/待确认</span>')
+                drawn.append(f'<span class="chip" style="--c:#8a847c">{esc(item["snippet"])} · {ui("目标未收录/待确认", "Target missing or unconfirmed")}</span>')
             else:
                 drawn.append(f'<a class="chip" style="--c:#1e3a5f" href="{esc(provision_href(item["id"], mode, query, back=back))}">{esc(item["number_label"])}</a>')
         return f'<div class="side">{"".join(drawn)}</div>'
@@ -3218,13 +3392,13 @@ def neighbors(conn, provision_id: str, start: int | None = None, end: int | None
     unresolved_html = ""
     if unresolved:
         unresolved_html = (
-            "<h2>未能对应的引用</h2><ul>"
+            f"<h2>{ui('未能对应的引用', 'Unresolved citations')}</h2><ul>"
             + "".join(f"<li>{esc(item)}</li>" for item in unresolved)
             + "</ul>"
         )
     got = query or {}
     if (start is None) != (end is None) or (start is not None and not (0 <= start < end <= len(row["body"]))):
-        raise HTTPProblem(400, '<h1>引文坐标超出原文范围</h1><p>坐标以Unicode码点计，起点包含、终点不包含。</p>')
+        raise HTTPProblem(400, f'<h1>{ui("引文坐标超出原文范围", "Quote location is outside the source text")}</h1><p>{ui("坐标以Unicode码点计，起点包含、终点不包含。", "Positions count Unicode code points, including the start and excluding the end.")}</p>')
     default_back = ("/read/law/" if mode == "read" else "/law/") + route_id(row["instrument_id"])
     back = safe_return((got.get("return") or [default_back])[0], default_back)
     outline = ""
@@ -3235,37 +3409,37 @@ def neighbors(conn, provision_id: str, start: int | None = None, end: int | None
         for part in visible_segments[:100]:
             href = provision_href(provision_id, mode, got, part["start"], part["end"], back)
             excerpt = part["quote"].strip()[:64]
-            links_html.append(f'<li><a href="{esc(href)}">文本段 {part["index"]} · {esc(excerpt)}</a>'
-                              f'<span class="count">位置 {part["start"]} 至 {part["end"]}</span></li>')
-        outline = ('<details class="evidence-note"><summary>按文本段定位与取证</summary>'
-                   '<p class="count">按原始换行机械定位，不等于法律上的款项或规则拆分；全文始终保留。</p>'
+            links_html.append(f'<li><a href="{esc(href)}">{ui("文本段 ", "Text segment ")}{part["index"]} · {esc(excerpt)}</a>'
+                              f'<span class="count">{ui("位置 ", "Position ")}{part["start"]} 至 {part["end"]}</span></li>')
+        outline = (f'<details class="evidence-note"><summary>{ui("按文本段定位与取证", "Locate a passage by text segment")}</summary>'
+                   f'<p class="count">{ui("按原始换行机械定位，不等于法律上的款项或规则拆分；全文始终保留。", "Segments follow the original line breaks. They do not define legal clauses or rules; the full text remains available.")}</p>'
                    f'<p class="count">共 {len(visible_segments)} 个非空文本段，显示前 {min(100, len(visible_segments))} 个定位入口。</p>'
                    f'<ol>{"".join(links_html)}</ol></details>')
     body = (
         f'<p class="kicker">{esc(row["law_title"])}</p>'
         f'<h1>{esc(row["number_label"])}</h1>{source_notice(row, mode)}{outline}'
-        f'<h2>原文</h2>{article_html(row["body"], start, end)}'
+        f'<h2>{ui("原文", "Original text")}</h2>{article_html(row["body"], start, end)}'
         f'{evidence_button(row, start=start, end=end, question_id=(got.get("question_id") or [""])[0])}'
         f"{digest_block(conn, provision_id, mode)}"
-        "<h2>关联条文</h2>"
-        '<p class="source-note">连线来自既有引用解析，目标存在不代表已经法律审校；已知跨法律错连不提供目标链接。</p>'
+        f"<h2>{ui('关联条文', 'Related provisions')}</h2>"
+        f'<p class="source-note">{ui("连线来自既有引用解析，目标存在不代表已经法律审校；已知跨法律错连不提供目标链接。", "Links come from recorded citations and have not been legally reviewed. Known incorrect links across instruments are withheld.")}</p>'
         '<div class="cols">'
-        f'<section><p class="colhead">本条引用</p>{links(outgoing, True)}</section>'
-        f'<section><p class="colhead">引用本条</p>{links(incoming, False)}</section>'
+        f'<section><p class="colhead">{ui("本条引用", "Outgoing citations")}</p>{links(outgoing, True)}</section>'
+        f'<section><p class="colhead">{ui("引用本条", "Incoming citations")}</p>{links(incoming, False)}</section>'
         "</div>"
         f"{unresolved_html}"
         f"{next_steps(conn, provision_id, mode, got)}"
     )
     path = urlparse(back).path
-    label = "返回研究上下文"
+    label = f"{ui('返回研究上下文', 'Back to research')}"
     if path.startswith(("/law/", "/read/law/", "/review/law/")):
-        label = "返回法律目录"
+        label = f"{ui('返回法律目录', 'Back to instrument contents')}"
     elif path.startswith(("/q/", "/read/q/", "/review/q/")):
-        label = "返回问题对照"
+        label = f"{ui('返回问题对照', 'Back to comparison')}"
     elif path in ("/search", "/read/search"):
-        label = "返回检索结果"
+        label = f"{ui('返回检索结果', 'Back to search results')}"
     elif path == "/research":
-        label = "返回资料夹"
+        label = f"{ui('返回资料夹', 'Back to saved materials')}"
     return page(row["number_label"], research_context_container(body, research_context(got)),
                 current="reader" if mode == "show" else mode, mode=mode, back=(back, label),
                 search_text=(got.get("q") or [""])[0], search_query=got)
@@ -3304,15 +3478,15 @@ def next_steps(conn, provision_id: str, mode: str = "show", query: dict | None =
         params = context_params(query)
         params.update(a=left, b=right, question_id=question["id"])
         back = question_base(mode, question["id"]) + "?" + urlencode(params)
-        bits = [f'<a href="{esc(back)}">回到{esc(qtitle(question))}</a>']
+        bits = [f'<a href="{esc(back)}">{ui("回到", "Back to ")}{esc(qtitle(question))}</a>']
         if other is not None:
             place = SHELF_NAME.get(other["jurisdiction"], other["jurisdiction"])
             href = provision_href(other["provision_id"], mode, query or {"a": [left], "b": [right]}, other["quote_start"], other["quote_end"], back)
-            bits.append(f'<a href="{esc(href)}">同一问题的{esc(place)}条文</a>')
+            bits.append(f'<a href="{esc(href)}">{ui("同一问题的", "Same question: ")}{esc(place)}条文</a>')
         lines.append(f'<p>{" · ".join(bits)}</p>')
     if not lines:
         return ""
-    return "<h2>接着读</h2>" + "".join(lines)
+    return f"<h2>{ui('接着读', 'Continue reading')}</h2>" + "".join(lines)
 
 
 def digest_block(conn, provision_id: str, mode: str = "show") -> str:
@@ -3471,25 +3645,25 @@ def network_payload(conn, mode: str, question_rows: list) -> dict:
 def network_html(conn, mode: str, question_rows: list) -> str:
     payload = network_payload(conn, mode, question_rows)
     data = json.dumps(payload, ensure_ascii=False).replace("<", "\\u003c")
-    options = '<option value="">显示全部条文，连线仅保留引用</option>' + "".join(
+    options = f'<option value="">{ui("显示全部条文，连线仅保留引用", "Show all provisions with citation links only")}</option>' + ''.join(
         f'<option value="{esc(row["id"])}">{esc(row["text"])}</option>'
         for row in question_rows
     )
-    counts = f'{len(payload["nodes"])} 个法条'
+    counts = f'{len(payload["nodes"])}{ui(" 个法条", " provisions")}'
     return f"""
 <section class="net-block">
   <div class="net-tools">
-    <select id="net-q" aria-label="按问题看线">{options}</select>
-    <button type="button" class="on" data-kind="common" style="color:#1f4d3a"><i class="dot" style="background:#1f4d3a"></i>法理共性</button>
-    <button type="button" class="on" data-kind="difference" style="color:#9a3b24"><i class="dot" style="background:#9a3b24"></i>制度差异</button>
-    <button type="button" class="on" data-kind="boundary" style="color:#1e3a5f"><i class="dot" style="background:#1e3a5f"></i>适用边界</button>
-    <button type="button" class="on" data-kind="cites" style="color:#6f6962"><i class="dot" style="background:#8a847c"></i>引用</button>
+    <select id="net-q" aria-label="{ui('按问题看线', 'Filter links by question')}">{options}</select>
+    <button type="button" class="on" data-kind="common" style="color:#1f4d3a"><i class="dot" style="background:#1f4d3a"></i>{ui('法理共性', 'Shared principles')}</button>
+    <button type="button" class="on" data-kind="difference" style="color:#9a3b24"><i class="dot" style="background:#9a3b24"></i>{ui('制度差异', 'Legal differences')}</button>
+    <button type="button" class="on" data-kind="boundary" style="color:#1e3a5f"><i class="dot" style="background:#1e3a5f"></i>{ui('适用边界', 'Limits of application')}</button>
+    <button type="button" class="on" data-kind="cites" style="color:#6f6962"><i class="dot" style="background:#8a847c"></i>{ui('引用', 'Citations')}</button>
     <span class="count" id="net-count">{counts}</span>
-    <button type="button" id="net-reset">重置视图</button>
+    <button type="button" id="net-reset">{ui('重置视图', 'Reset view')}</button>
   </div>
   <div class="net-stage">
-    <svg id="net" viewBox="0 0 1100 680" role="img" aria-label="全部已关联法条"></svg>
-    <aside class="net-detail" id="net-detail"><p class="empty">点选条文或连线。拖动可调整位置，滚轮可缩放。</p></aside>
+    <svg id="net" viewBox="0 0 1100 680" role="img" aria-label="{ui('全部已关联法条', 'All linked provisions')}"></svg>
+    <aside class="net-detail" id="net-detail"><p class="empty">{ui('点选条文或连线。拖动可调整位置，滚轮可缩放。', 'Select a provision or link. Drag to move or scroll to zoom.')}</p></aside>
   </div>
 </section>
 <script type="application/json" id="net-data">{data}</script>
@@ -3501,7 +3675,11 @@ NET_JS = r"""
 const DATA = JSON.parse(document.getElementById("net-data").textContent);
 const svg = document.getElementById("net");
 const COLOR = {common:"#1f4d3a", difference:"#9a3b24", boundary:"#1e3a5f", cites:"#8a847c"};
-const NAME = {common:"法理共性", difference:"制度差异", boundary:"适用边界", cites:"引用"};
+const english = document.documentElement.lang === 'en';
+const label = (zh, en) => english ? en : zh;
+const readerUrl = url => english ? '/en' + url : url;
+const NAME = label({common:"法理共性", difference:"制度差异", boundary:"适用边界", cites:"引用"},
+                   {common:"Shared principles", difference:"Legal differences", boundary:"Limits of application", cites:"Citations"});
 const detail = document.getElementById("net-detail");
 const world = document.createElementNS("http://www.w3.org/2000/svg", "g");
 svg.appendChild(world);
@@ -3593,7 +3771,7 @@ function caption(x, text, anchor) {
 function draw() {
   ensureLayout();
   const count = document.getElementById("net-count");
-  if (count) count.textContent = visibleNodes().length + " 个法条，" + visibleLinks().length + " 条线";
+  if (count) count.textContent = visibleNodes().length + label(' 个法条，', ' provisions, ') + visibleLinks().length + label(' 条线', ' links');
   const pairCount = new Map();
   visibleLinks().forEach((link) => {
     const key = [link.source, link.target].sort().join("|");
@@ -3694,21 +3872,21 @@ function showDetail() {
   detail.classList.toggle("has", !!selected);
   detail.replaceChildren();
   if (!selected) {
-    detail.appendChild(el("p", "点选条文或连线。", "empty"));
+    detail.appendChild(el("p", label('点选条文或连线。', 'Select a provision or link.'), "empty"));
     return;
   }
   if (selected.type === "node") {
     const node = DATA.nodes.find((item) => item.id === selected.id);
-    detail.appendChild(el("p", node.side === "cn" ? "中国" : "越南", "kicker"));
+    detail.appendChild(el("p", node.side === "cn" ? label('中国', 'China') : label('越南', 'Vietnam'), "kicker"));
     detail.appendChild(el("h3", node.full));
     detail.appendChild(el("p", node.law, "empty"));
-    const link = el("a", "查阅原文");
-    link.href = node.url;
+    const link = el("a", label('查阅原文', 'Read original text'));
+    link.href = readerUrl(node.url);
     link.className = "goto";
     detail.appendChild(link);
     const related = DATA.links.filter((item) => show.has(item.kind) && (item.source === node.id || item.target === node.id));
     if (!related.length) {
-      detail.appendChild(el("p", "当前筛选下没有向外的连线。", "empty"));
+      detail.appendChild(el("p", label('当前筛选下没有向外的连线。', 'No links under the current filters.'), "empty"));
       return;
     }
     for (const item of related) {
@@ -3718,7 +3896,7 @@ function showDetail() {
       block.appendChild(el("b", NAME[item.kind], null));
       block.style.color = COLOR[item.kind];
       if (item.question) block.appendChild(el("div", item.question));
-      block.appendChild(el("div", "连到 " + (other ? other.full : otherId)));
+      block.appendChild(el("div", label('连到 ', 'Linked to ') + (other ? other.full : otherId)));
       block.appendChild(el("div", item.note));
       detail.appendChild(block);
     }
@@ -3732,11 +3910,11 @@ function showDetail() {
   if (item.question) detail.appendChild(el("p", item.question));
   detail.appendChild(el("p", item.note));
   if (a) {
-    const left = el("a", a.full); left.href = a.url; left.className = "goto";
+    const left = el("a", a.full); left.href = readerUrl(a.url); left.className = "goto";
     detail.appendChild(left);
   }
   if (b) {
-    const right = el("a", b.full); right.href = b.url; right.className = "goto";
+    const right = el("a", b.full); right.href = readerUrl(b.url); right.className = "goto";
     detail.appendChild(document.createElement("br"));
     detail.appendChild(right);
   }
@@ -3818,6 +3996,10 @@ def graph_page(conn, mode: str) -> bytes:
     jumps = []
     sections = []
     for key, label, short, color in EDGE_DIMS:
+        label, short = (label, short) if not UI_REQUEST.get() else {
+            'common': ('Shared principles', 'Shared'), 'difference': ('Legal differences', 'Difference'),
+            'boundary': ('Limits of application', 'Limit'),
+        }[key]
         blocks = []
         for question in question_rows:
             notes, aspects = edge_notes(conn, question["id"], mode)
@@ -3840,12 +4022,12 @@ def graph_page(conn, mode: str) -> bytes:
                 f'</div><p class="note">{esc(notes[key])}</p>{actions}</article>'
             )
         jumps.append(f'<a href="#sec-{key}"><i style="background:{color}"></i>{label}</a>')
-        empty = '<p class="empty">现有摘录尚未形成该类关联。</p>' if not blocks else ""
+        empty = f'<p class="empty">{ui("现有摘录尚未形成该类关联。", "No relationships of this kind have been recorded for the excerpts.")}</p>' if not blocks else ''
         sections.append(
             f'<h2 id="sec-{key}"><i class="dot" style="background:{color}"></i>{label}'
             f'<span class="count">{len(blocks)}</span></h2>{empty}{"".join(blocks)}'
         )
-    jumps.append('<a href="#sec-rank"><i style="background:#8a847c"></i>效力层级</a>')
+    jumps.append(f'<a href="#sec-rank"><i style="background:#8a847c"></i>{ui("效力层级", "Legal authority")}</a>')
     laws = conn.execute(
         "SELECT jurisdiction, title, rank_label FROM instrument ORDER BY jurisdiction, title"
     ).fetchall()
@@ -3865,7 +4047,7 @@ def graph_page(conn, mode: str) -> bytes:
             f'<article class="rel"><p class="rel-q">{esc(qtitle(question))}</p><p class="note">{esc(row["note_zh"])}</p>{actions}</article>'
         )
     rank_html = (
-        '<h2 id="sec-rank"><i class="dot" style="background:#8a847c"></i>效力层级</h2>'
+        f'<h2 id="sec-rank"><i class="dot" style="background:#8a847c"></i>{ui("效力层级", "Legal authority")}</h2>'
         f'<div class="laws">{law_cards}</div>'
         + ("".join(rank_blocks) if rank_blocks else "")
     )
@@ -3873,14 +4055,14 @@ def graph_page(conn, mode: str) -> bytes:
     for question in question_rows:
         grouped = question_provisions(conn, question["id"], mode)
         shown_ids.extend(row["id"] for side in grouped.values() for row in side)
+    title = ui('法条关联', 'Provision relationships')
     body = (
-        "<h1>法条关联</h1>"
-        f'{network_html(conn, mode, question_rows)}'
-        '<h2>逐条对照</h2>'
+        f'<h1>{title}</h1>{network_html(conn, mode, question_rows)}'
+        f'<h2>{ui("逐条对照", "Compare provisions")}</h2>'
         f'<div class="jumps">{"".join(jumps)}</div>'
         f'{"".join(sections)}{rank_html}{cite_block(conn, sorted(set(shown_ids)), mode)}'
     )
-    return page("法条关联", body, current="graph", mode=mode)
+    return page(title, body, current='graph', mode=mode)
 
 
 def cite_block(conn, provision_ids: list[str], mode: str = "show") -> str:
@@ -3899,13 +4081,14 @@ def cite_block(conn, provision_ids: list[str], mode: str = "show") -> str:
         [*provision_ids, *provision_ids],
     ).fetchall()
     rows = [row for row in rows if not citation_quarantined(row["src_id"], row["dst_id"], row["src_body"])]
-    head = '<h2>既有解析引用</h2><p class="count">已隔离已知错连；其余关系仍须核对目标法律及条款。</p>'
+    head = (f'<h2>{ui("既有解析引用", "Resolved citations")}</h2>'
+            f'<p class="count">{ui("已隔离已知错连；其余关系仍须核对目标法律及条款。", "Known incorrect links are excluded. Verify the target instrument and provision for every remaining citation.")}</p>')
     if not rows:
-        return head + '<p class="empty">已关联条文之间没有相互引用。</p>'
+        return head + f'<p class="empty">{ui("已关联条文之间没有相互引用。", "No citations between the linked provisions.")}</p>'
     items = "".join(
         '<div class="pair">'
         f'<a class="chip" style="--c:#1f4d3a" href="{esc(provision_href(row["src_id"], mode))}">{esc(node_name(row_for_cite(row, "src")))}</a>'
-        '<div class="rail" style="--c:#8a847c"><span>引用</span></div>'
+        f'<div class="rail" style="--c:#8a847c"><span>{ui("引用", "Cites")}</span></div>'
         f'<a class="chip" style="--c:#1f4d3a" href="{esc(provision_href(row["dst_id"], mode))}">{esc(node_name(row_for_cite(row, "dst")))}</a>'
         "</div>"
         for row in rows
@@ -4075,7 +4258,7 @@ def map_page(conn) -> bytes:
     side_order = [code for code in SHELF_ORDER if code in have]
     side_order.extend(code for code in sorted(have) if code not in side_order)
     placed = set()
-    buttons = ['<button type="button" data-view="all">全部法域</button>']
+    buttons = [f'<button type="button" data-view="all">{ui("全部法域", "All jurisdictions")}</button>']
     for label, codes in FAMILIES:
         members = [code for code in codes if code in have]
         if not members:
@@ -4083,25 +4266,25 @@ def map_page(conn) -> bytes:
         placed.update(members)
         buttons.append(f'<p class="family">{esc(label)}</p>')
         buttons.extend(
-            f'<button type="button" data-view="{esc(code)}">{esc(SHELF_NAME.get(code, code))}</button>'
+            f'<button type="button" data-view="{esc(code)}">{esc(place_label(code))}</button>'
             for code in members
         )
     for code in side_order:
         if code in placed:
             continue
         buttons.append(
-            f'<button type="button" data-view="{esc(code)}">{esc(SHELF_NAME.get(code, code))}</button>'
+            f'<button type="button" data-view="{esc(code)}">{esc(place_label(code))}</button>'
         )
     buttons = "".join(buttons)
     picker = ""
     html = f"""<!doctype html>
-<html lang="zh">
+<html lang="{ui('zh', 'en')}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="icon" href="/icon.png" type="image/png">
 <script src="/research.js" defer></script>
-<title>条文图谱 · {BRAND} · LexAtlas</title>
+<title>{ui('条文图谱', 'Provision map')} · {BRAND} · LexAtlas</title>
 <style>
 :root {{ color-scheme: light; }}
 * {{ box-sizing: border-box; }}
@@ -4316,34 +4499,34 @@ canvas {{ width: 100%; height: 100%; display: block; cursor: grab; touch-action:
 </head>
 <body>
 <header class="top">
-  <a class="app-brand" href="/" aria-label="法域经纬 LexAtlas 首页"><img src="/icon.png" alt="" width="34" height="34"><span>{BRAND}<small>LexAtlas</small></span></a>
-  <nav class="nav" aria-label="主导航">{workspace_nav("map")}</nav>
+  <a class="app-brand" href="/" aria-label="{ui('法域经纬 LexAtlas 首页', 'LexAtlas home')}"><img src="/icon.png" alt="" width="34" height="34">{ui(f'<span>{BRAND}<small>LexAtlas</small></span>', '<span>LexAtlas</span>')}</a>
+  <nav class="nav" aria-label="{ui('主导航', 'Main navigation')}">{workspace_nav("map")}</nav>
 </header>
-<section class="map-intro" aria-label="图谱使用说明"><div><h1>条文图谱</h1><p>选择法域，再点法律与条文，沿关联回到原文。</p></div>
+<section class="map-intro" aria-label="{ui('图谱使用说明', 'Map instructions')}"><div><h1>{ui('条文图谱', 'Provision map')}</h1><p>{ui('选择法域，再点法律与条文，沿关联回到原文。', 'Select a jurisdiction, then follow links from instruments and provisions back to the source.')}</p></div>
   <form class="search" role="search" onsubmit="return false">
-    <input id="q" type="search" placeholder="直接找法律、条文或问题" autocomplete="off">
+    <input id="q" type="search" placeholder="{ui('直接找法律、条文或问题', 'Find laws, provisions, or questions')}" autocomplete="off">
     <div id="suggest" hidden></div>
   </form>
 </section>
-<p class="map-publication" role="note">连线表示材料关联，不表示制度等同。<a href="/workspace">按问题对照 →</a></p>
-<main id="stage" aria-label="交互图谱">
-  <canvas id="c" aria-label="法律条文关系图"></canvas>
+<p class="map-publication" role="note">{ui('连线表示材料关联，不表示制度等同。', 'Links show related material, not equivalent legal rules.')}<a href="/workspace">{ui('按问题对照', 'Compare by question')} →</a></p>
+<main id="stage" aria-label="{ui('交互图谱', 'Interactive map')}">
+  <canvas id="c" aria-label="{ui('法律条文关系图', 'Map of relationships between legal provisions')}"></canvas>
   <p id="caption"></p>
   <button type="button" id="back" hidden>
     <svg viewBox="0 0 16 16" width="16" height="16" aria-hidden="true"><path d="M10 3.5 5.5 8 10 12.5" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <span id="back-label">返回总览</span>
+    <span id="back-label">{ui('返回总览', 'Back to overview')}</span>
   </button>
-  <div id="switch">{buttons}{picker}<button type="button" id="more" hidden>继续展开</button></div>
+  <div id="switch">{buttons}{picker}<button type="button" id="more" hidden>{ui('继续展开', 'Show more')}</button></div>
   <div id="legend"></div>
-  <div id="zoom"><span id="count"></span><button type="button" id="zout" aria-label="缩小">−</button><button type="button" id="zin" aria-label="放大">+</button></div>
+  <div id="zoom"><span id="count"></span><button type="button" id="zout" aria-label="{ui('缩小', 'Zoom out')}">−</button><button type="button" id="zin" aria-label="{ui('放大', 'Zoom in')}">+</button></div>
   <div id="tip" hidden>
     <strong id="tip-title"></strong>
     <p id="tip-meta"></p>
     <p id="tip-gloss"></p>
-    <a id="tip-open" href="/">查阅正文</a>
+    <a id="tip-open" href="/">{ui('查阅正文', 'Read original text')}</a>
   </div>
 </main>
-<noscript><p>交互图谱需要 JavaScript。你可以直接<a href="/library">浏览法规原文</a>或<a href="/workspace">查看问题对照</a>。</p></noscript>
+<noscript><p>{ui('交互图谱', 'Interactive map')}需要 JavaScript。你可以直接<a href="/library">{ui('浏览法规原文', 'browse the source library')}</a>或<a href="/workspace">查看{ui('问题对照', 'Compare')}</a>。</p></noscript>
 <script type="application/json" id="map-data">{data}</script>
 <script src="/map.js?v=26"></script>
 </body>
@@ -4373,6 +4556,9 @@ class Handler(BaseHTTPRequestHandler):
         super().end_headers()
 
     def _send(self, payload: bytes, status: int = 200, content_type: str = "text/html; charset=utf-8", cookie: str = "") -> None:
+        request = UI_REQUEST.get()
+        if content_type.startswith('text/html') and (request or b'?ui-language' in payload):
+            payload = page_links(payload, request or self.path, bool(request))
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         if cookie:
@@ -4447,15 +4633,18 @@ class Handler(BaseHTTPRequestHandler):
         return {key: values[0] for key, values in form.items()}
 
     def _problem(self, exc: HTTPProblem) -> None:
-        self._send(page("请求未完成", exc.body, mode=exc.mode, search_text=exc.search_text), exc.status)
+        self._send(page(f"{ui('请求未完成', 'Request did not complete')}", exc.body, mode=exc.mode, search_text=exc.search_text), exc.status)
 
     def do_GET(self) -> None:
-        token = None
+        token = locale = None
         conn = None
         try:
             self._host()
             parsed = urlparse(self.path)
             path = unquote(parsed.path)
+            if parsed.path in ('/en', '/en/') or (parsed.path.startswith('/en/') and UI_PAGE.fullmatch(path[3:])):
+                locale = UI_REQUEST.set(parsed.path + ('?' + parsed.query if parsed.query else ''))
+                path = path[3:] or '/'
             query = parse_qs(parsed.query, keep_blank_values=True, max_num_fields=32)
             assets = {"/map.js": ("map.js", "text/javascript; charset=utf-8"),
                       "/research.js": ("research.js", "text/javascript; charset=utf-8"),
@@ -4474,11 +4663,12 @@ class Handler(BaseHTTPRequestHandler):
                 self._send(asset.read_bytes(), content_type=mime)
                 return
             if path == "/privacy":
-                self._send(privacy_page().encode("utf-8"))
+                self._send(privacy_page(english=bool(locale)).encode("utf-8"))
                 return
             if path == "/guide/agents":
                 from agent_guide import guide_body
-                self._send(page("Agent / Skill 接入文档", guide_body(), current="agents"))
+                self._send(page(ui('Agent / Skill 接入文档', 'Agent and Skill setup guide'),
+                                guide_body(english=bool(locale)), current='agents'))
                 return
             if path == "/research":
                 self._send(research_page())
@@ -4495,12 +4685,12 @@ class Handler(BaseHTTPRequestHandler):
                     return
                 token = REVIEW_CONTEXT.set(session)
             if not DB.exists():
-                raise HTTPProblem(503, "<h1>数据库尚未建立</h1>")
+                raise HTTPProblem(503, f"<h1>{ui('数据库尚未建立', 'The database has not been installed')}</h1>")
             conn = db()
             mode = "read" if path == "/read" or path.startswith("/read/") else "review" if path == "/review" or path.startswith("/review/") else "show"
             rest = path[len("/" + mode):] if mode in ("read", "review") else path
-            if path in ("/", "/en", "/en/"):
-                self._send(landing(conn, english=path != "/").encode("utf-8"))
+            if path == '/':
+                self._send(landing(conn, english=bool(locale)).encode('utf-8'))
             elif path == "/workspace" or rest in ("", "/"):
                 self._send(home(conn, mode, query))
             elif path == "/library":
@@ -4513,7 +4703,7 @@ class Handler(BaseHTTPRequestHandler):
                     if raw == "":
                         return None
                     if not raw.isdigit() or len(raw) > 10:
-                        raise HTTPProblem(400, "<h1>引文坐标无效</h1>")
+                        raise HTTPProblem(400, f"<h1>{ui('引文坐标无效', 'Invalid quote location')}</h1>")
                     return int(raw)
                 self._send(neighbors(conn, rest[3:], span("start"), span("end"), mode, query))
             elif rest.startswith("/law/") and mode != "review":
@@ -4546,15 +4736,17 @@ class Handler(BaseHTTPRequestHandler):
         except HTTPProblem as exc:
             self._problem(exc)
         except ValueError:
-            self._problem(HTTPProblem(400, "<h1>请求参数无效</h1>"))
+            self._problem(HTTPProblem(400, f"<h1>{ui('请求参数无效', 'Invalid request parameters')}</h1>"))
         except Exception:
-            self._problem(HTTPProblem(500, "<h1>检索或读取未完成</h1><p>请保留原问题重试；没有据此生成法律结论。</p>",
+            self._problem(HTTPProblem(500, f"<h1>{ui('检索或读取未完成', 'Search or retrieval did not complete')}</h1><p>{ui('请保留原问题重试；没有据此生成法律结论。', 'Keep the original question and try again. No legal conclusion was generated.')}</p>",
                                       search_text=(locals().get("query", {}).get("q") or [""])[0]))
         finally:
             if conn is not None:
                 conn.close()
             if token is not None:
                 REVIEW_CONTEXT.reset(token)
+            if locale is not None:
+                UI_REQUEST.reset(locale)
 
     def do_POST(self) -> None:
         conn = None

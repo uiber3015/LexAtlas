@@ -1,5 +1,7 @@
 from html import unescape
+import hashlib
 import json
+import lzma
 import os
 import re
 import shlex
@@ -26,6 +28,38 @@ class DemoTest(unittest.TestCase):
         self.root = Path(tmp.name) / '独立 目录'
         self.data = self.root / 'data'
         self.data.mkdir(parents=True)
+
+    def full_archives(self):
+        expected = {}
+        for name in ('pilot', 'cases'):
+            archive = lzma.compress(name.encode())
+            (self.data / f'{name}.full.xz').write_bytes(archive)
+            expected[name] = hashlib.sha256(archive).hexdigest()
+        patcher = patch.dict(install_demo.FULL_ARCHIVES, expected, clear=True)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+        return {f'data/{name}.full.xz' for name in expected}
+
+    def test_full_install_restores_both_databases_without_touching_existing_files(self):
+        self.full_archives()
+        pilot, cases = install_demo.install_full(self.data)
+        self.assertEqual(pilot.read_bytes(), b'pilot')
+        self.assertEqual(cases.read_bytes(), b'cases')
+        with self.assertRaises(FileExistsError):
+            install_demo.install_full(self.data)
+        self.assertEqual(cases.read_bytes(), b'cases')
+
+    def test_missing_or_invalid_full_archive_never_installs_partial_or_sample_data(self):
+        self.full_archives()
+        shutil.copyfile(ROOT / 'data/demo.json', self.data / 'demo.json')
+        archive = self.data / 'cases.full.xz'
+        archive.unlink()
+        with self.assertRaises(FileNotFoundError):
+            install_demo.install_full(self.data)
+        archive.write_bytes(b'wrong bytes')
+        with self.assertRaisesRegex(ValueError, 'cases.full.xz'):
+            install_demo.install_full(self.data)
+        self.assertFalse(list(self.data.glob('*.sqlite')))
 
     def test_corrupt_sample_does_not_create_a_database(self):
         (self.data / 'demo.json').write_text('{"cases": []}', encoding='utf-8')
@@ -60,11 +94,14 @@ class DemoTest(unittest.TestCase):
             target = self.root / name
             target.parent.mkdir(exist_ok=True, parents=True)
             target.write_bytes(b'private-placeholder')
+        archives = self.full_archives()
         with patch.object(stage_demo, 'extract', return_value='{}'):
             candidate = stage_demo.stage(self.root)
         names = {p.relative_to(candidate).as_posix() for p in candidate.rglob('*') if p.is_file()}
-        self.assertEqual(names, set(stage_demo.FILES) | {'data/demo.json'})
-        self.assertEqual({n for n in names if n.startswith('data/')}, {'data/README.md', 'data/demo.json'})
+        self.assertEqual(names, set(stage_demo.FILES) | archives | {'data/demo.json'})
+        self.assertEqual({n for n in names if n.startswith('data/')}, archives | {'data/README.md', 'data/demo.json'})
+        for path in archives:
+            self.assertEqual((candidate / path).read_bytes(), (self.root / path).read_bytes())
         self.assertFalse(any(n.startswith(('.git/', 'skill/statute-compare/wiki/')) for n in names))
         self.assertTrue({'LICENSE', 'LICENSE-DATA', 'SOURCES.md', 'LIMITATIONS.md'} <= names)
 
@@ -117,11 +154,14 @@ class DemoTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             stage_demo.stage(self.root, source=True)
         with patch.object(stage_demo, 'SAMPLE_SHA256', install_demo.sha256('{}')):
+            with self.assertRaisesRegex(ValueError, 'pilot.full.xz'):
+                stage_demo.stage(self.root, source=True)
+            archives = self.full_archives()
             candidate = stage_demo.stage(self.root, source=True)
         names = {p.relative_to(candidate).as_posix() for p in candidate.rglob('*') if p.is_file()}
-        self.assertEqual(names, set(stage_demo.SOURCE_FILES) | {'data/demo.json'})
+        self.assertEqual(names, set(stage_demo.SOURCE_FILES) | archives | {'data/demo.json'})
         self.assertTrue({'tests/test_demo.py', 'tests/test_query.py', 'tests/test_map.js'} <= names)
-        self.assertEqual({n for n in names if n.startswith('data/')}, {'data/README.md', 'data/demo.json'})
+        self.assertEqual({n for n in names if n.startswith('data/')}, archives | {'data/README.md', 'data/demo.json'})
 
     @unittest.skipUnless((ROOT / 'data/preview/pilot.sqlite').is_file() or (ROOT / 'data/demo.json').is_file(),
                          '需要开发预览库或固定示例')
@@ -151,7 +191,7 @@ class DemoTest(unittest.TestCase):
             self.assertEqual(proc.returncode, 0, proc.stderr)
             return proc.stdout
 
-        run('tools/install_demo.py')
+        run('tools/install_demo.py', '--sample')
         with closing(sqlite3.connect((self.data / 'pilot.sqlite').as_uri() + '?mode=ro', uri=True)) as conn:
             tables = {r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
             self.assertFalse(tables & {'cases', 'case_provision', 'research_case_quality', 'research_summary', 'research_run'})

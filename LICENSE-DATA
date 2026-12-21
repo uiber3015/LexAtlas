@@ -15,11 +15,11 @@
    - 沙特：专家局门户条款写明网站“供个人使用”，未给出复制或再利用许可；
      仅官报（أم القرى）为权威文本。公开使用前应取得许可或改为只引用条文号。
    - 缅甸：各来源未声明许可；就业法的英文本是图书馆收藏的非官方译本。
-   逐部来源、网址、取得日和版本记录见 SOURCES.md 和 data/preview/source_manifest.json。
+   逐部来源、网址和版本记录见 SOURCES.md 及安装后 data/pilot.sqlite 中的来源记录。
 
-3. 案例。开放数据案例只在来源网址和条款允许的范围内使用；新加坡和印度案例
-   在条款核对完成前只保留编号和链接。31 件中国裁判文书出处未记录，不进入公开包。
-   案例字段见 data/preview/cases.sqlite 的 source_name、source_url、terms_note、publish_ok。
+3. 案例。案例库快照保留原有记录和发布标记；包含在快照中不代表取得第三方授权，
+   也不代表允许引用或再次分发全文。31 件中国裁判文书出处未记录，标为不可发布。
+   案例字段见安装后 data/cases.sqlite 的 source_name、source_url、terms_note、publish_ok。
 
 如果你再分发本仓库的数据包，请保留本文件、SOURCES.md 和每部法律来源字段，
 不要删除“未核对”“未记录”这类说明。

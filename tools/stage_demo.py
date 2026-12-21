@@ -1,4 +1,4 @@
-"""从工作区显式选取运行文件和示例字段，仅生成本地候选目录。"""
+"""打包指定运行文件、完整数据库压缩包及中越样本。"""
 from __future__ import annotations
 
 import argparse
@@ -10,12 +10,13 @@ from contextlib import closing
 from pathlib import Path
 from tempfile import TemporaryDirectory, mkdtemp
 
-from install_demo import ROOT, SAMPLE_SHA256, sha256
+from install_demo import FULL_ARCHIVES, ROOT, SAMPLE_SHA256, sha256, verify_archive
 
 FILES = (
     'README.md', 'README.en.md', 'LICENSE', 'LICENSE-DATA', 'SOURCES.md', 'LIMITATIONS.md', '.gitignore',
     'data/README.md', 'docs/使用说明.md', 'tools/install_demo.py',
-    'docs/screenshots/home.png', 'docs/screenshots/workspace.png', 'docs/screenshots/compare.png',
+    'docs/screenshots/home.png', 'docs/screenshots/home.en.png', 'docs/screenshots/workspace.png',
+    'docs/screenshots/compare.png', 'docs/screenshots/compare.en.png',
     'docs/screenshots/article.png', 'docs/screenshots/export.png', 'docs/screenshots/map.png',
     'docs/screenshots/video-cover.png', 'docs/video/LexAtlas-demo-1080p.mp4',
     'docs/video/LexAtlas-demo-online.mp4', 'docs/video/LexAtlas-demo.zh-CN.srt',
@@ -71,17 +72,22 @@ def sample_payload(root: Path) -> str:
 
 def stage(root: Path, *, source: bool = False) -> Path:
     payload = sample_payload(root)
+    archives = {f'data/{name}.full.xz': digest for name, digest in FULL_ARCHIVES.items()}
     staging = root / 'data/staging'
     staging.mkdir(exist_ok=True)
     with TemporaryDirectory(dir=staging) as tmp:
         candidate = Path(tmp) / 'LexAtlas'
-        for name in (SOURCE_FILES if source else FILES):
+        paths = SOURCE_FILES if source else FILES
+        for name in (*paths, *archives):
             original = root / name
             if original.resolve() != root.resolve() / name or not original.is_file():
                 raise ValueError(f'发行文件缺失或不是原文件：{name}')
             target = candidate / name
             target.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(original, target)
+            if name in archives:
+                with target.open('rb') as archive:
+                    verify_archive(archive, target.name, archives[name])
         (candidate / 'data/demo.json').write_text(payload, encoding='utf-8', newline='\n')
         output = Path(mkdtemp(prefix='source-' if source else 'demo-', dir=staging)) / 'LexAtlas'
         candidate.rename(output)

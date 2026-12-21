@@ -187,6 +187,9 @@ function zoomCamera(camera, factor, x, y) {
 }
 
 function initMap() {
+const english = document.documentElement.lang === "en";
+const label = (zh, en) => english ? en : zh;
+const uiPath = path => english && path ? "/en" + path : path;
 const DATA = JSON.parse(document.getElementById("map-data").textContent);
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
@@ -200,18 +203,18 @@ const search = document.getElementById("q");
 const legend = document.getElementById("legend");
 const caption = document.getElementById("caption");
 legend.innerHTML = [
-  '<div class="key" data-for="all"><i class="dot law"></i><span>法域</span></div>',
-  '<div class="key" data-for="all country"><i class="ln share"></i><span>同一问题</span></div>',
-  '<div class="key" data-for="all country"><span style="min-width:18px;font-weight:600;color:#1a1a19">39</span><span>共同问题题数</span></div>',
-  '<div class="key" data-for="country"><i class="dot law"></i><span>已收录的法律</span></div>',
-  '<div class="key" data-for="country"><i class="ln collection"></i><span>法域收录法律</span></div>',
-  '<div class="key" data-for="detail"><i class="dot q"></i><span>对照问题</span></div>',
-  '<div class="key" data-for="detail"><i class="dot art"></i><span>已引用或已摘录</span></div>',
-  '<div class="key" data-for="detail"><i class="dot idle"></i><span>未引用且未摘录</span></div>',
-  '<div class="key" data-for="detail"><i class="dot other"></i><span>其他法域同问条文</span></div>',
-  '<div class="key" data-for="detail"><i class="ln has"></i><span>包含关系</span></div>',
-  '<div class="key" data-for="detail"><i class="ln cite"></i><span>条文载明的引用</span></div>',
-  '<div class="key" data-for="detail"><i class="ln ask"></i><span>关联至问题</span></div>',
+  '<div class="key" data-for="all"><i class="dot law"></i><span>' + label("法域", "Jurisdiction") + '</span></div>',
+  '<div class="key" data-for="all country"><i class="ln share"></i><span>' + label("同一问题", "Shared question") + '</span></div>',
+  '<div class="key" data-for="all country"><span style="min-width:18px;font-weight:600;color:#1a1a19">39</span><span>' + label("共同问题题数", "Shared question count") + '</span></div>',
+  '<div class="key" data-for="country"><i class="dot law"></i><span>' + label("已收录的法律", "Laws in the collection") + '</span></div>',
+  '<div class="key" data-for="country"><i class="ln collection"></i><span>' + label("法域收录法律", "Jurisdiction contains instrument") + '</span></div>',
+  '<div class="key" data-for="detail"><i class="dot q"></i><span>' + label("对照问题", "Comparison question") + '</span></div>',
+  '<div class="key" data-for="detail"><i class="dot art"></i><span>' + label("已引用或已摘录", "Cited or excerpted") + '</span></div>',
+  '<div class="key" data-for="detail"><i class="dot idle"></i><span>' + label("未引用且未摘录", "No citation or excerpt") + '</span></div>',
+  '<div class="key" data-for="detail"><i class="dot other"></i><span>' + label("其他法域同问条文", "Provisions for the same question in other jurisdictions") + '</span></div>',
+  '<div class="key" data-for="detail"><i class="ln has"></i><span>' + label("包含关系", "Contains") + '</span></div>',
+  '<div class="key" data-for="detail"><i class="ln cite"></i><span>' + label("条文载明的引用", "Citation in the source text") + '</span></div>',
+  '<div class="key" data-for="detail"><i class="ln ask"></i><span>' + label("关联至问题", "Linked to a question") + '</span></div>',
   '<p id="legend-note"></p>',
 ].join("");
 const legendNote = document.getElementById("legend-note");
@@ -306,17 +309,17 @@ tools.appendChild(toolNav);
 const backControl = document.getElementById("back");
 backControl.style.position = "static";
 toolNav.appendChild(backControl);
-const resetView = element("button", "适应画布", "map-reset");
+const resetView = element("button", label("适应画布", "Fit to view"), "map-reset");
 resetView.type = "button";
 resetView.addEventListener("click", () => applyCam(fitOf(visibleNodes(), true), true));
 document.getElementById("zoom").appendChild(resetView);
-const controlPanel = panel(tools, "选择法域", "map-controls");
+const controlPanel = panel(tools, label("选择法域", "Choose a jurisdiction"), "map-controls");
 controlPanel.details.appendChild(document.getElementById("switch"));
 controlPanel.details.open = !narrow();
-const notesPanel = panel(tools, "图谱说明与图例", "map-notes");
+const notesPanel = panel(tools, label("图谱说明与图例", "Map help and legend"), "map-notes");
 if (caption) notesPanel.details.appendChild(caption);
 notesPanel.details.appendChild(legend);
-const scopeToggle = element("button", "展开全部节点", "map-scope");
+const scopeToggle = element("button", label("展开全部节点", "Show all nodes"), "map-scope");
 scopeToggle.type = "button";
 scopeToggle.hidden = true;
 tools.appendChild(scopeToggle);
@@ -326,7 +329,7 @@ scopeToggle.addEventListener("click", () => {
   syncChrome();
   applyCam(fitOf(visibleNodes(), true), true);
 });
-const citationToggle = element("button", "显示全部引用", "map-citations");
+const citationToggle = element("button", label("显示全部引用", "Show all citations"), "map-citations");
 citationToggle.type = "button";
 citationToggle.hidden = true;
 citationToggle.setAttribute("aria-pressed", "false");
@@ -336,7 +339,7 @@ citationToggle.addEventListener("click", () => {
   syncChrome();
   draw();
 });
-const modelToggle = element("button", "显示模型关系", "map-model-relations");
+const modelToggle = element("button", label("显示模型关系", "Show model-inferred links"), "map-model-relations");
 modelToggle.type = "button";
 modelToggle.hidden = true;
 modelToggle.setAttribute("aria-pressed", "false");
@@ -348,20 +351,20 @@ modelToggle.addEventListener("click", () => {
   if (selectedId) fillTip(byId.get(selectedId));
   applyCam(fitOf(visibleNodes(), true), true);
 });
-const nodePanel = panel(tools, "节点列表（支持键盘）", "map-nodes");
+const nodePanel = panel(tools, label("节点列表（支持键盘）", "Node list (keyboard accessible)"), "map-nodes");
 const nodeCount = element("p", "", "map-node-count");
 const nodeList = element("ol", "", "map-node-list");
-const nodeMore = element("button", "显示后续节点", "map-node-more");
+const nodeMore = element("button", label("显示后续节点", "Show more nodes"), "map-node-more");
 nodeMore.type = "button";
 nodePanel.details.append(nodeCount, nodeList, nodeMore);
 const mapMessage = element("p", "", "map-message");
 mapMessage.setAttribute("role", "status");
 tools.appendChild(mapMessage);
-const tipClose = element("button", "关闭", "tip-close");
+const tipClose = element("button", label("关闭", "Close"), "tip-close");
 tipClose.type = "button";
-tipClose.setAttribute("aria-label", "关闭节点详情");
+tipClose.setAttribute("aria-label", label("关闭节点详情", "Close node details"));
 tip.insertBefore(tipClose, tip.firstChild);
-const tipPanel = panel(tip, "详情说明", "map-tip-details");
+const tipPanel = panel(tip, label("详情说明", "Details"), "map-tip-details");
 tipPanel.details.appendChild(tipGloss);
 const modelProofs = element("details", "", "map-model-proofs");
 modelProofs.hidden = true;
@@ -491,10 +494,10 @@ function ensureLaw(lawId) {
 
 const SIDE_ORDER = ["cn", "us", "kr", "jp", "vn", "ru", "de", "au", "my", "br", "id", "in", "th", "sg", "nl", "mx", "sa", "ae", "gb", "ca", "fr", "mm"];
 const SIDE_NAME = {
-  cn: "中国", us: "美国", kr: "韩国", jp: "日本", vn: "越南", ru: "俄罗斯",
-  de: "德国", au: "澳大利亚", my: "马来西亚", br: "巴西", id: "印度尼西亚",
-  in: "印度", th: "泰国", sg: "新加坡", nl: "荷兰", mx: "墨西哥", sa: "沙特",
-  ae: "阿联酋", gb: "英国", ca: "加拿大", fr: "法国", mm: "缅甸",
+  cn: label("中国", "China"), us: label("美国", "United States"), kr: label("韩国", "South Korea"), jp: label("日本", "Japan"), vn: label("越南", "Vietnam"), ru: label("俄罗斯", "Russia"),
+  de: label("德国", "Germany"), au: label("澳大利亚", "Australia"), my: label("马来西亚", "Malaysia"), br: label("巴西", "Brazil"), id: label("印度尼西亚", "Indonesia"),
+  in: label("印度", "India"), th: label("泰国", "Thailand"), sg: label("新加坡", "Singapore"), nl: label("荷兰", "Netherlands"), mx: label("墨西哥", "Mexico"), sa: label("沙特", "Saudi Arabia"),
+  ae: label("阿联酋", "United Arab Emirates"), gb: label("英国", "United Kingdom"), ca: label("加拿大", "Canada"), fr: label("法国", "France"), mm: label("缅甸", "Myanmar"),
 };
 const SIDE_CODE = {
   cn: "CN", us: "US", kr: "KR", jp: "JP", vn: "VN", ru: "RU", de: "DE", au: "AU",
@@ -538,7 +541,7 @@ const countryShare = new Map();
 const lawShare = [];
 const UNLINKED = "unlinked";
 const topics = new Map((DATA.topics || []).map(topic => [topic.key, topic]));
-const topicTitle = key => key === UNLINKED ? "已收录 · 尚未关联问题" : topics.get(key)?.title || "其他研究问题";
+const topicTitle = key => key === UNLINKED ? label("已收录 · 尚未关联问题", "In collection · No questions linked") : topics.get(key)?.title || label("其他研究问题", "Other research questions");
 questions.forEach((question) => {
   const ids = [];
   const seenLaw = new Set();
@@ -692,7 +695,7 @@ function primaryTopic(law) {
 function layoutAll() {
   countries.forEach(country => {
     country.hot = country.side === "cn" || shareCount("cn", country.side) > 0;
-    country.family = country.hot ? "问题对照" : "原文资料";
+    country.family = country.hot ? label("问题对照", "Question comparisons") : label("原文资料", "Source library");
     country.color = country.hot ? "#246c63" : "#667d77";
   });
   const home = countryBySide.get("cn");
@@ -1055,7 +1058,7 @@ function fitOf(nodes, allNodes = false) {
   const padLeft = compact ? 16 : 284;
   const padRight = compact ? 16 : 32;
   const padBottom = compact ? 70 : 70;
-  if (!pool.length) mapMessage.textContent = "当前视图没有可显示的图谱节点；仍可继续搜索目录。";
+  if (!pool.length) mapMessage.textContent = label("当前视图没有可显示的图谱节点；仍可继续搜索目录。", "No nodes in this view. You can still search the catalog.");
   // Circles retain a screen-space minimum radius even when the world bounds shrink.
   const rimPad = !pool.length || state.type === "country" ? 0 : pool.some((node) => node.kind === "country") ? (state.type === "all" ? 34 : 44) : 26;
   return cameraForBounds(pool.length ? { minX, minY, maxX, maxY } : null, {
@@ -1092,23 +1095,23 @@ function applyCam(target, animate) {
 }
 
 function hrefOf(node) {
-  return nodeReaderUrl(node, location.origin);
+  return uiPath(nodeReaderUrl(node, location.origin));
 }
 
 function nodeLabel(node) {
-  if (node.kind === "country") return "法域 · " + node.name;
-  if (node.kind === "law") return "法律 · " + node.face;
-  if (node.kind === "q") return "问题 · " + node.text;
+  if (node.kind === "country") return label("法域 · ", "Jurisdiction · ") + node.name;
+  if (node.kind === "law") return label("法律 · ", "Instrument · ") + node.face;
+  if (node.kind === "q") return label("问题 · ", "Question · ") + node.text;
   const law = byId.get(node.law);
   let relation = "";
   if (state.type === "ego" && node.id !== state.id) {
     const edges = citationLinks(citePairs, state.id);
     const outgoing = edges.some((edge) => edge.src === state.id && edge.dst === node.id);
     const incoming = edges.some((edge) => edge.dst === state.id && edge.src === node.id);
-    relation = outgoing && incoming ? " · 与中心条文相互引用" : outgoing ? " · 被中心条文引用" : incoming ? " · 引用中心条文" : "";
+    relation = outgoing && incoming ? label(" · 与中心条文相互引用", " · Cites and is cited by the focal provision") : outgoing ? label(" · 被中心条文引用", " · Cited by the focal provision") : incoming ? label(" · 引用中心条文", " · Cites the focal provision") : "";
   }
-  if (citePairs.some(([src, dst]) => src === node.id && dst === node.id)) relation += " · 本条自引";
-  return "条文 · " + (law ? law.face + " " : "") + node.label + relation;
+  if (citePairs.some(([src, dst]) => src === node.id && dst === node.id)) relation += label(" · 本条自引", " · Self-citation");
+  return label("条文 · ", "Provision · ") + (law ? law.face + " " : "") + node.label + relation;
 }
 
 function appendNodeRows() {
@@ -1122,14 +1125,14 @@ function appendNodeRows() {
       activate(node);
       nodePanel.summary.focus();
     });
-    const reader = element("a", "打开阅读页");
+    const reader = element("a", label("打开阅读页", "Open reader"));
     reader.href = hrefOf(node);
-    reader.setAttribute("aria-label", nodeLabel(node) + "：打开阅读页");
+    reader.setAttribute("aria-label", nodeLabel(node) + label("：打开阅读页", ": open reader"));
     row.append(button, reader);
     nodeList.appendChild(row);
   });
   listedNodes = end;
-  nodeCount.textContent = "当前视图 " + nodes.length + " 个节点，已列出 " + end + " 个。按钮查看图谱，链接打开阅读页。";
+  nodeCount.textContent = label("当前视图 ", "Current view: ") + nodes.length + label(" 个节点，已列出 ", " nodes; showing ") + end + label(" 个。按钮查看图谱，链接打开阅读页。", ". Use buttons to explore the map or links to open the reader.");
   nodeMore.hidden = end >= nodes.length;
 }
 
@@ -1163,26 +1166,26 @@ function syncChrome() {
     button.classList.toggle("on", on);
   });
   const nodes = visibleNodes();
-  if (state.type === "all") countEl.textContent = countries.length + " 个法域";
-  else if (state.type === "country") countEl.textContent = (lawsBySide.get(state.side) || []).length + " 部法律";
-  else countEl.textContent = "节点 " + nodes.length;
+  if (state.type === "all") countEl.textContent = countries.length + label(" 个法域", " jurisdictions");
+  else if (state.type === "country") countEl.textContent = (lawsBySide.get(state.side) || []).length + label(" 部法律", " instruments");
+  else countEl.textContent = label("节点 ", "Nodes: ") + nodes.length;
   const modelCount = (modelByLaw.get(state.law) || []).length;
   modelToggle.hidden = !["law", "ego"].includes(state.type) || !modelCount;
-  modelToggle.textContent = (state.model ? "隐藏" : "显示") + "模型关系（" + modelCount + "）";
+  modelToggle.textContent = (state.model ? label("隐藏", "Hide") : label("显示", "Show")) + label("模型关系（", " model links (") + modelCount + label("）", ")");
   modelToggle.setAttribute("aria-pressed", String(!!state.model));
   scopeToggle.hidden = state.type !== "law";
   if (state.type === "law") {
     const hidden = (byLaw.get(state.law) || []).length + questionsFor(state.law).length
       - displayedArticles(state.law).length - displayedQuestions(state.law).length;
-    scopeToggle.textContent = state.full ? "只看重点关联" : "展开全部节点" + (hidden ? "（另 " + hidden + " 个）" : "");
+    scopeToggle.textContent = state.full ? label("只看重点关联", "Show key links only") : label("展开全部节点", "Show all nodes") + (hidden ? label("（另 ", " (") + hidden + label(" 个）", " more)") : "");
     scopeToggle.setAttribute("aria-pressed", String(state.full));
-    countEl.textContent += hidden ? " · 已折叠 " + hidden : " · 全部显示";
+    countEl.textContent += hidden ? label(" · 已折叠 ", " · Hidden: ") + hidden : label(" · 全部显示", " · All visible");
   }
   const citeCount = state.type === "law" || state.type === "ego"
     ? (citesByLaw.get(state.law) || []).length
     : 0;
   citationToggle.hidden = state.type !== "law" || !citeCount;
-  citationToggle.textContent = state.citations ? "按条文查看引用" : "显示全部引用（" + citeCount + "）";
+  citationToggle.textContent = state.citations ? label("按条文查看引用", "Show citations by provision") : label("显示全部引用（", "Show all citations (") + citeCount + label("）", ")");
   citationToggle.setAttribute("aria-pressed", String(!!state.citations));
   const back = document.getElementById("back");
   const backLabel = document.getElementById("back-label");
@@ -1191,21 +1194,21 @@ function syncChrome() {
       back.hidden = true;
     } else if (state.type === "country") {
       back.hidden = false;
-      backLabel.textContent = "返回总览";
+      backLabel.textContent = label("返回总览", "Back to overview");
     } else if (state.type === "law" && !state.q) {
       const country = countryBySide.get((byId.get(state.law) || {}).side || state.side);
       back.hidden = false;
-      backLabel.textContent = "返回" + (country ? country.name : "上一级");
+      backLabel.textContent = label("返回", "Back to ") + (country ? country.name : label("上一级", "previous level"));
     } else {
       back.hidden = false;
-      backLabel.textContent = "返回这部法律";
+      backLabel.textContent = label("返回这部法律", "Back to this instrument");
     }
   }
   if (state.type === "all") {
     const focus = focusCountry();
-    const name = focus ? focus.name : "中国";
-    if (caption) caption.textContent = name + "为当前参照法域。连线表示两个法域在同一问题下收录了材料，节点下方标注共同题数，不表示规则等同。点一个圆点浏览该法域的法律。";
-    legendNote.textContent = "问题对照区展示已有共同问题的法域；原文资料区可继续浏览其他法域。";
+    const name = focus ? focus.name : label("中国", "China");
+    if (caption) caption.textContent = name + label("为当前参照法域。连线表示两个法域在同一问题下收录了材料，节点下方标注共同题数，不表示规则等同。点一个圆点浏览该法域的法律。", " is the reference jurisdiction. Links and counts show shared questions, not equivalent rules. Select a node to browse its laws.");
+    legendNote.textContent = label("问题对照区展示已有共同问题的法域；原文资料区可继续浏览其他法域。", "Question comparisons show jurisdictions with shared questions. Browse the source library for other jurisdictions.");
   } else if (state.type === "country") {
     const country = countryBySide.get(state.side);
     const name = country ? country.name : state.side;
@@ -1213,10 +1216,10 @@ function syncChrome() {
     const compared = (lawsBySide.get(state.side) || []).filter((law) => law.group && law.group !== UNLINKED).length;
     if (caption) {
       caption.textContent = compared
-        ? name + "的法律按研究主题排列，彩色法域节点表示共同问题。虚线仅表示本法域收录了该法律，不表示引用或法律规则关联。"
-        : name + "已收录 " + count + " 部法律，尚未建立问题关联。虚线连接法域与其收录法律；点法律节点可继续查看条文。";
+        ? name + label("的法律按研究主题排列，彩色法域节点表示共同问题。虚线仅表示本法域收录了该法律，不表示引用或法律规则关联。", ": instruments are grouped by research topic. Colored jurisdiction nodes indicate shared questions. Dotted lines denote collection membership only.")
+        : name + label("已收录 ", ": ") + count + label(" 部法律，尚未建立问题关联。虚线连接法域与其收录法律；点法律节点可继续查看条文。", " instruments with no questions linked. Select an instrument to see its provisions.");
     }
-    legendNote.textContent = name + "共 " + count + " 部法律，其中 " + compared + " 部已关联研究问题。未关联不代表没有相关规则；法域收录关系不替代问题标注或正文引用。";
+    legendNote.textContent = label(`${name}共 ${count} 部法律，其中 ${compared} 部已关联研究问题。未关联不代表没有相关规则；法域收录关系不替代问题标注或正文引用。`, `${name}: ${count} instruments, ${compared} linked to research questions. An unlinked instrument may still contain relevant rules. Collection links do not represent citations or question annotations.`);
   } else if (state.type === "ego") {
     const article = byId.get(state.id);
     const law = byId.get(article.law);
@@ -1230,24 +1233,27 @@ function syncChrome() {
       });
     });
     const hidden = capped(pool).hidden;
-    const more = hidden ? "外圈先显示关联最多的 " + (state.cap || EXPAND) + " 条，还有 " + hidden + " 条。" : "";
-    if (caption) caption.textContent = law.face + " " + article.label + "。深色箭头从引用条文指向被引用条文，包含本条引用和引用本条两种方向。";
-    legendNote.textContent = "箭头表示正文引用方向；浅灰线表示法律包含条文，绿色线表示问题关联。" + more + "当前接口仅提供已解析引用；未解析目标未返回，不补猜。拖动平移，滚轮缩放。";
+    const shown = state.cap || EXPAND;
+    const more = hidden ? label(`外圈先显示关联最多的 ${shown} 条，还有 ${hidden} 条。`, ` Showing up to ${shown} highly linked provisions; ${hidden} more are hidden.`) : "";
+    if (caption) caption.textContent = law.face + " " + article.label + label("。深色箭头从引用条文指向被引用条文，包含本条引用和引用本条两种方向。", ". Dark arrows point from the citing provision to the cited one.");
+    legendNote.textContent = label("箭头表示正文引用方向；浅灰线表示法律包含条文，绿色线表示问题关联。", "Arrows show citation direction. Light gray lines link instruments to provisions; green lines link provisions to questions.") + more + label("当前接口仅提供已解析引用；未解析目标未返回，不补猜。拖动平移，滚轮缩放。", " Only resolved citations are shown. Drag to pan or scroll to zoom.");
   } else {
     const law = byId.get(state.law);
     const related = questionsFor(state.law).length;
     if (state.q) {
       const question = byId.get(state.q);
       const hidden = capped(foreignPartners(question, state.law)).hidden;
-      const more = hidden ? "按关联多少先显示 " + (state.cap || EXPAND) + " 条，还有 " + hidden + " 条。" : "";
-      if (caption) caption.textContent = "这一问：" + question.text + "。右侧是其他国家被摘进同一问的条文。工具栏返回这部法律。";
-      legendNote.textContent = "本问题：" + question.text + " 右侧为其他法域纳入同一问题的条文。" + more + "绿色连线指向该问题。";
+      const shown = state.cap || EXPAND;
+      const more = hidden ? label(`按关联多少先显示 ${shown} 条，还有 ${hidden} 条。`, ` Showing up to ${shown} highly linked provisions; ${hidden} more are hidden.`) : "";
+      if (caption) caption.textContent = label("这一问：", "Question: ") + question.text + label("。右侧是其他国家被摘进同一问的条文。工具栏返回这部法律。", " Related provisions from other jurisdictions appear on the right. Use the toolbar to return to this instrument.");
+      legendNote.textContent = label("本问题：", "Question: ") + question.text + label(" 右侧为其他法域纳入同一问题的条文。", " Related foreign provisions appear on the right.") + more + label("绿色连线指向该问题。", " Green links point to the question.");
     } else {
       const country = countryBySide.get(law.side);
-      if (caption) caption.textContent = "从左至右：法律、条文、对照问题。悬停查看条文说明与直接引用，点击聚焦；可展开全部节点。工具栏返回" + (country ? country.name : "上一级") + "。";
-      legendNote.textContent = law.face + "共 " + law.n + " 条，关联 " + related + " 个问题、" + citeCount + " 条已解析引用。"
-        + (state.citations ? "已显示当前节点间的全部引用；悬停条文可突出直接关系。" : "默认按条文查看引用，也可切换显示全部引用。")
-        + "箭头从引用条文指向被引用条文，未解析目标不补猜。";
+      const parent = country ? country.name : label("上一级", "the previous level");
+      if (caption) caption.textContent = label(`从左至右：法律、条文、对照问题。悬停查看条文说明与直接引用，点击聚焦；可展开全部节点。工具栏返回${parent}。`, `From left to right: instrument, provisions, and comparison questions. Hover for notes and direct citations; select a node to focus it. Use the toolbar to return to ${parent}.`);
+      legendNote.textContent = label(`${law.face}共 ${law.n} 条，关联 ${related} 个问题、${citeCount} 条已解析引用。`, `${law.face}: ${law.n} provisions, ${related} linked questions, ${citeCount} resolved citations.`)
+        + (state.citations ? label("已显示当前节点间的全部引用；悬停条文可突出直接关系。", " All citations between visible nodes are shown. Hover a provision to highlight direct links.") : label("默认按条文查看引用，也可切换显示全部引用。", " View citations by provision or show all citations."))
+        + label("箭头从引用条文指向被引用条文，未解析目标不补猜。", " Arrows point from the citing provision to the cited one. Unresolved targets are not shown.");
     }
   }
   const moreButton = document.getElementById("more");
@@ -1267,7 +1273,7 @@ function syncChrome() {
     hidden = capped(pool).hidden;
   }
   moreButton.hidden = hidden === 0;
-  moreButton.textContent = "再展开 " + Math.min(EXPAND, hidden) + " 条";
+  moreButton.textContent = label("再展开 ", "Show another ") + Math.min(EXPAND, hidden) + label(" 条", " provisions");
   const hash = state.type === "all" ? "#all"
     : state.type === "country" ? "#side/" + state.side
     : state.type === "ego" ? "#" + state.id
@@ -1300,7 +1306,7 @@ function setView(next, animate) {
   const lawId = next.type === "law" || next.type === "ego" ? (next.law || "") : "";
   if (lawId && !loadedLaws.has(lawId)) {
     const token = ++viewToken;
-    countEl.textContent = "正在打开这部法律…";
+    countEl.textContent = label("正在打开这部法律…", "Loading the instrument…");
     ensureLaw(lawId).then(() => {
       if (token !== viewToken) return;
       if (next.type === "ego") {
@@ -1313,8 +1319,8 @@ function setView(next, animate) {
       applyView(next, animate);
     }).catch(() => {
       if (token === viewToken) {
-        countEl.textContent = "这部法律没有打开，请再点一次";
-        mapMessage.textContent = "法律图谱加载失败，请重新选择；原输入已保留。";
+        countEl.textContent = label("这部法律没有打开，请再点一次", "The instrument did not open. Select it again.");
+        mapMessage.textContent = label("法律图谱加载失败，请重新选择；原输入已保留。", "The instrument map could not load. Try selecting it again; your search was kept.");
       }
     });
     return;
@@ -1359,8 +1365,8 @@ function fillModelProofs(node) {
     edge.evidence.forEach(proof => {
       const route = readerPath("article", proof.provision_id);
       if (!route || !Number.isInteger(proof.start) || !Number.isInteger(proof.end) || typeof proof.quote !== "string") return;
-      const link = element("a", (byId.get(proof.provision_id) || {}).label || "查看证据条文");
-      link.href = route + "?" + new URLSearchParams({ start: proof.start, end: proof.end, return: "/map#" + encodeURIComponent(node.id) });
+      const link = element("a", (byId.get(proof.provision_id) || {}).label || label("查看证据条文", "View supporting provision"));
+      link.href = uiPath(route) + "?" + new URLSearchParams({ start: proof.start, end: proof.end, return: "/map#" + encodeURIComponent(node.id) });
       modelProofs.appendChild(link);
       modelProofs.appendChild(element("blockquote", proof.quote));
     });
@@ -1382,24 +1388,25 @@ function fillTip(node) {
     if (node.satellite) {
       const host = byId.get(node.host);
       const notes = node.notes || [];
-      tipMeta.textContent = (host ? host.face : "这部法律") + "与" + node.name + "共同回答 " + node.weight + " 个问题";
-      tipGloss.textContent = notes.length ? notes.slice(0, 6).join("；") : "连线表示双方把同一道题对上了。";
+      const instrument = host ? host.face : label("这部法律", "This instrument");
+      tipMeta.textContent = label(`${instrument}与${node.name}共同回答 ${node.weight} 个问题`, `${instrument} and ${node.name}: ${node.weight} shared questions`);
+      tipGloss.textContent = notes.length ? notes.slice(0, 6).join(label("；", "; ")) : label("连线表示双方把同一道题对上了。", "The link indicates a shared question.");
       tipOpen.href = hrefOf(node);
-      tipOpen.textContent = "进入该法域";
+      tipOpen.textContent = label("进入该法域", "Open jurisdiction");
     } else {
-      tipMeta.textContent = node.code + " · " + count + " 部法律";
-      tipGloss.textContent = "点法律可查看条文。法域之间的实线表示共同问题；法域到法律的虚线仅表示收录关系。";
-      tipOpen.textContent = "进入该法域";
+      tipMeta.textContent = node.code + " · " + count + label(" 部法律", " instruments");
+      tipGloss.textContent = label("点法律可查看条文。法域之间的实线表示共同问题；法域到法律的虚线仅表示收录关系。", "Select an instrument to see provisions. Solid lines between jurisdictions show shared questions. Dotted lines show collection membership only.");
+      tipOpen.textContent = label("进入该法域", "Open jurisdiction");
     }
   } else if (node.kind === "law") {
     const asked = questionsFor(node.id).length;
     const cites = (citesByLaw.get(node.id) || []).length;
     tipTitle.textContent = node.face;
     tipMeta.textContent = loadedLaws.has(node.id)
-      ? "法律 · " + node.n + " 条 · 进入 " + asked + " 道题 · 正文写明的引用 " + cites + " 条"
-      : "法律 · " + node.n + " 条 · 进入 " + asked + " 道题。点一下看条文。";
-    tipGloss.textContent = node.title + "。点一下进入条文图，卡片上的按钮打开逐条正文。";
-    tipOpen.textContent = "查阅目录";
+      ? label(`法律 · ${node.n} 条 · 进入 ${asked} 道题 · 正文写明的引用 ${cites} 条`, `Instrument · ${node.n} provisions · ${asked} linked questions · ${cites} citations`)
+      : label(`法律 · ${node.n} 条 · 进入 ${asked} 道题。点一下看条文。`, `Instrument · ${node.n} provisions · ${asked} linked questions. Select to see provisions.`);
+    tipGloss.textContent = node.title + label("。点一下进入条文图，卡片上的按钮打开逐条正文。", ". Select the node to explore the map or use the link to open the source text.");
+    tipOpen.textContent = label("查阅目录", "Open instrument contents");
   } else if (node.kind === "q") {
     const counts = {};
     node.arts.forEach((id) => {
@@ -1408,24 +1415,24 @@ function fillTip(node) {
       const side = lawSide.get(article.law) || "";
       counts[side] = (counts[side] || 0) + 1;
     });
-    const bits = ["cn", "kr", "in", "sa", "mm", "th", "vn"].filter((side) => counts[side]).map((side) => SIDE_NAME[side] + " " + counts[side] + " 条");
+    const bits = ["cn", "kr", "in", "sa", "mm", "th", "vn"].filter((side) => counts[side]).map((side) => SIDE_NAME[side] + " " + counts[side] + label(" 条", " provisions"));
     tipTitle.textContent = node.text;
-    tipMeta.textContent = "对照问题" + (bits.length ? " · " + bits.join(" · ") : "");
+    tipMeta.textContent = label("对照问题", "Comparison question") + (bits.length ? " · " + bits.join(" · ") : "");
     tipGloss.textContent = node.arts.length
-      ? "点一下，其他国家被摘进这一问的条文分开显示。国家之间不画上下位。"
-      : node.laws.length ? "关联条文尚未加载，选择此问题后按其关联法律加载。" : "此问题没有关联条文；可以打开问题阅读页。不会改跳默认法律。";
-    tipOpen.textContent = "查阅对照";
+      ? label("点一下，其他国家被摘进这一问的条文分开显示。国家之间不画上下位。", "Select to see other jurisdictions’ provisions for this question. The map does not rank jurisdictions.")
+      : node.laws.length ? label("关联条文尚未加载，选择此问题后按其关联法律加载。", "Select the question to load the linked provisions.") : label("此问题没有关联条文；可以打开问题阅读页。不会改跳默认法律。", "No provisions are linked. You can still open the question page.");
+    tipOpen.textContent = label("查阅对照", "Open comparison");
   } else {
     const law = byId.get(node.law);
     tipTitle.textContent = node.label;
     const edges = citationLinks(citePairs, node.id);
     const outgoing = edges.filter((edge) => edge.src === node.id).length;
     const incoming = edges.filter((edge) => edge.dst === node.id).length;
-    tipMeta.textContent = law.face + " · 引用其他条文 " + outgoing + " 条 · 被引用 " + incoming + " 条 · 进入 " + node.qs.length + " 个对照问题";
+    tipMeta.textContent = label(`${law.face} · 引用其他条文 ${outgoing} 条 · 被引用 ${incoming} 条 · 进入 ${node.qs.length} 个对照问题`, `${law.face} · Cites ${outgoing} · Cited by ${incoming} · ${node.qs.length} linked questions`);
     tipGloss.textContent = (!node.cite && !node.qs.length
-      ? "当前图谱没有此条文的引用或问题关联；可以打开正文。 " : "")
-      + (node.gloss || "这一条还没有对得上原文的释义。");
-    tipOpen.textContent = "查阅正文";
+      ? label("当前图谱没有此条文的引用或问题关联；可以打开正文。 ", "No citations or questions are linked. You can still open the original text. ") : "")
+      + (node.gloss || label("这一条还没有对得上原文的释义。", "No annotation matched to the source is available."));
+    tipOpen.textContent = label("查阅正文", "Read original text");
   }
   if (!narrow() || node.id === pinnedId) {
     tip.style.left = "auto";
@@ -1656,8 +1663,8 @@ function draw() {
 
   const focus = state.type === "all" ? focusCountry() : null;
   if (state.type === "all" && focus) {
-    if (caption) caption.textContent = focus.name + "为当前参照法域。连线表示两个法域在同一问题下收录了材料，节点下方标注共同题数，不表示规则等同。点一个圆点浏览该法域的法律。";
-    legendNote.textContent = "问题对照区展示已有共同问题的法域；原文资料区可继续浏览其他法域。";
+    if (caption) caption.textContent = focus.name + label("为当前参照法域。连线表示两个法域在同一问题下收录了材料，节点下方标注共同题数，不表示规则等同。点一个圆点浏览该法域的法律。", " is the reference jurisdiction. Links and counts show shared questions, not equivalent rules. Select a node to browse its laws.");
+    legendNote.textContent = label("问题对照区展示已有共同问题的法域；原文资料区可继续浏览其他法域。", "Question comparisons show jurisdictions with shared questions. Browse the source library for other jurisdictions.");
   }
   drawBackdrop();
 
@@ -1929,7 +1936,7 @@ function draw() {
       if (!members.length) continue;
       const [sx, sy] = screenOf({ x: Math.min(...members.map(node => node.x)) - 60,
         y: Math.min(...members.map(node => node.y)) - (hot ? 124 : 112) });
-      placeText(hot ? "问题对照" : "原文资料", sx, sy, "left", 15, "#5d7065", "600");
+      placeText(hot ? label("问题对照", "Question comparisons") : label("原文资料", "Source library"), sx, sy, "left", 15, "#5d7065", "600");
     }
   }
 
@@ -1941,7 +1948,7 @@ function draw() {
       placeText(node.name, sx, labelY, "center", compact ? 11 : 13, "#1a1a19", "560");
       if (focus && node.hot && node.id !== focus.id) {
         const count = shareCount(focus.side, node.side);
-        if (count) placeText(count + " 题", sx, labelY + (compact ? 14 : 18), "center", compact ? 10 : 12, "#365b59", "500");
+        if (count) placeText(count + label(" 题", " questions"), sx, labelY + (compact ? 14 : 18), "center", compact ? 10 : 12, "#365b59", "500");
       }
       return;
     }
@@ -1959,13 +1966,13 @@ function draw() {
       const nx = sx - hub - 14;
       const face = fittedLabel(node.face, 360 * cam.k - hub - 20, 14, "560");
       placeText(face, nx, sy - 10, "right", 14, "#1a1a19", "560");
-      if (asked) placeText(asked + " 问", nx, sy + 12, "right", 12, "#6f6e68", "500");
+      if (asked) placeText(asked + label(" 问", " questions"), nx, sy + 12, "right", 12, "#6f6e68", "500");
     } else if (compact) {
       placeText(fittedLabel(node.face, 320 * cam.k - 24, 13, "560"), sx, sy + hub + 18, "center", 13, "#1a1a19", "560");
     } else {
       placeText(node.face, sx, sy - (hub + 18), "center", 16, "#1a1a19", "560");
     }
-    if (!compact) placeText(node.n + " 条", sx, sy + hub + 16, "center", 12, "#6f6e68", "500");
+    if (!compact) placeText(node.n + label(" 条", " provisions"), sx, sy + hub + 16, "center", 12, "#6f6e68", "500");
   });
 
   nodes.filter((node) => node.satellite).forEach((node) => {
@@ -1973,19 +1980,19 @@ function draw() {
     const rim = paintedRadius(node);
     const gap = (narrow() ? 220 : 188) * cam.k;
     placeText(fittedLabel(node.name, gap - 16, 13, "560"), sx, sy + rim + 14, "center", 13, "#1a1a19", "560");
-    if (gap > 84) placeText((node.weight || 0) + " 题", sx, sy + rim + 32, "center", 12, "#2f4f46", "600");
+    if (gap > 84) placeText((node.weight || 0) + label(" 题", " questions"), sx, sy + rim + 32, "center", 12, "#2f4f46", "600");
   });
 
   nodes.filter((node) => node.kind === "q").forEach((node) => {
     const [sx, sy] = screenOf(node);
     const align = Math.cos(node.ang || 0) >= -0.15 ? "left" : "right";
     const pad = paintedRadius(node) + 12;
-    const text = narrow() ? "问题 " + node.id.replace(/^q/, "")
+    const text = narrow() ? label("问题 ", "Question ") + node.id.replace(/^q/, "")
       : (node.ring || node.index + 1).toString().padStart(2, "0") + " " + shortText(node.text, 14);
     const outward = typeof node.ang === "number" ? node.ang : 0;
     const x = sx + (align === "left" ? pad : -pad);
-    const label = fittedLabel(text, align === "left" ? width - x - 4 : x - 4, 12);
-    placeText(label, x, sy, align, 12, faded(node) ? "#8a8680" : "#2c2a27", "500", outward);
+    const caption = fittedLabel(text, align === "left" ? width - x - 4 : x - 4, 12);
+    placeText(caption, x, sy, align, 12, faded(node) ? "#8a8680" : "#2c2a27", "500", outward);
   });
 
   nodes.filter(node => node.kind === "article" && !priorityArticles.has(node))
@@ -2003,14 +2010,14 @@ function holdTip(node) {
 
 async function openQuestion(node, keepContext = false) {
   const token = ++viewToken;
-  mapMessage.textContent = "正在核对问题的关联条文…";
+  mapMessage.textContent = label("正在核对问题的关联条文…", "Checking provisions linked to this question…");
   try {
     const host = await resolveQuestionHost(node, (id) => byId.get(id), ensureLaw);
     if (token !== viewToken) return;
     if (!host) {
       holdTip(node);
-      countEl.textContent = "此问题无关联条文";
-      mapMessage.textContent = "此问题没有关联条文；可打开问题阅读页。不会跳到默认公司法。";
+      countEl.textContent = label("此问题无关联条文", "No provisions linked");
+      mapMessage.textContent = label("此问题没有关联条文；可打开问题阅读页。不会跳到默认公司法。", "No provisions are linked. You can still open the comparison.");
       tipGloss.textContent = mapMessage.textContent;
       draw();
       return;
@@ -2024,7 +2031,7 @@ async function openQuestion(node, keepContext = false) {
     }
     holdTip(node);
   } catch {
-    if (token === viewToken) mapMessage.textContent = "关联条文加载失败，尚不能判断是否无关联；请重新选择问题。";
+    if (token === viewToken) mapMessage.textContent = label("关联条文加载失败，尚不能判断是否无关联；请重新选择问题。", "Could not load linked provisions. Select the question again to check.");
   }
 }
 
@@ -2047,7 +2054,7 @@ function activate(node) {
   const hasModelRelation = state.model && (modelByLaw.get(node.law) || []).some(edge => edge.src === node.id || edge.dst === node.id);
   if (node.cite === 0 && node.qs.length === 0 && !hasModelRelation) {
     syncChrome(); // Restore the current count if a cancelled load left a busy label.
-    mapMessage.textContent = "当前图谱没有此条文的引用或问题关联；仍可打开正文。";
+    mapMessage.textContent = label("当前图谱没有此条文的引用或问题关联；仍可打开正文。", "No citations or questions link to this provision in the map. You can still read its source.");
     pinnedId = node.id;
     selectedId = node.id;
     fillTip(node);
@@ -2074,10 +2081,10 @@ function bootFromHash() {
   try {
     raw = decodeURIComponent(location.hash.replace(/^#/, ""));
   } catch {
-    return { type: "all", notice: "图谱链接编码无效，已返回总览；仍可继续搜索。" };
+    return { type: "all", notice: label("图谱链接编码无效，已返回总览；仍可继续搜索。", "The map link is invalid. Search from the overview.") };
   }
   if (!raw || raw === "all") return { type: "all" };
-  const invalid = { type: "all", notice: "图谱链接无法对应已收录的目录，已返回总览；仍可继续搜索。" };
+  const invalid = { type: "all", notice: label("图谱链接无法对应已收录的目录，已返回总览；仍可继续搜索。", "No catalog entry matches this map link. Search from the overview.") };
   if (raw.startsWith("side/")) {
     const side = raw.slice(5);
     return lawsBySide.has(side) ? { type: "country", side } : invalid;
@@ -2099,14 +2106,14 @@ searchStatus.setAttribute("role", "status");
 searchStatus.setAttribute("aria-live", "polite");
 search.parentNode.appendChild(searchStatus);
 search.setAttribute("role", "combobox");
-search.setAttribute("aria-label", "全局目录检索法律、条文或问题");
+search.setAttribute("aria-label", label("全局目录检索法律、条文或问题", "Search the catalog for laws, provisions, or questions"));
 search.setAttribute("aria-autocomplete", "list");
 search.setAttribute("aria-controls", "suggest");
 search.setAttribute("aria-describedby", searchStatus.id);
 search.setAttribute("aria-expanded", "false");
 suggest.setAttribute("role", "listbox");
-suggest.setAttribute("aria-label", "全局目录检索结果");
-const SEARCH_SCOPE = "范围：本站全局目录（不限于已加载图谱；不是全网检索）。";
+suggest.setAttribute("aria-label", label("全局目录检索结果", "Catalog search results"));
+const SEARCH_SCOPE = label("范围：本站全局目录（不限于已加载图谱；不是全网检索）。", "Scope: the local catalog, including items outside the current map view.");
 let searchResults = [];
 let optionButtons = [];
 let activeOption = -1;
@@ -2134,7 +2141,7 @@ function closeSearch() {
   catalogSearch.cancel();
   search.setAttribute("aria-busy", "false");
   expandSuggestions(false);
-  if (wasBusy) searchStatus.textContent = SEARCH_SCOPE + " 检索已取消，输入内容已保留。";
+  if (wasBusy) searchStatus.textContent = SEARCH_SCOPE + label(" 检索已取消，输入内容已保留。", " Search canceled. Your input was kept.");
 }
 function renderSearch(result) {
   searchResults = result.results || [];
@@ -2145,7 +2152,7 @@ function renderSearch(result) {
   search.removeAttribute("aria-activedescendant");
   const busy = result.status === "waiting" || result.status === "loading";
   search.setAttribute("aria-busy", String(busy));
-  const labels = { law: "法律", article: "条文", q: "问题", case: "案例", country: "法域" };
+  const labels = { law: label("法律", "Law"), article: label("条文", "Provision"), q: label("问题", "Question"), case: label("案例", "Case"), country: label("法域", "Jurisdiction") };
   searchResults.forEach((item, index) => {
     const button = element("button", labels[item.kind] + " · " + item.title, "map-option-" + index);
     button.type = "button";
@@ -2160,15 +2167,15 @@ function renderSearch(result) {
     suggest.appendChild(button);
   });
   expandSuggestions(searchResults.length > 0);
-  let message = "输入关键词检索法律、条文或问题。";
-  if (busy) message = "正在检索…";
-  else if (result.status === "error") message = "检索失败或返回范围无效，请按 Enter 重试；原输入已保留。";
+  let message = label("输入关键词检索法律、条文或问题。", "Enter a keyword to find laws, provisions, or questions.");
+  if (busy) message = label("正在检索…", "Searching…");
+  else if (result.status === "error") message = label("检索失败或返回范围无效，请按 Enter 重试；原输入已保留。", "Search failed. Press Enter to retry; your input was kept.");
   else if (result.status === "ready") {
     message = searchResults.length
       ? "共 " + result.total + " 项，显示 " + searchResults.length + " 项。用上下键选择，Enter 打开，Escape 关闭。"
-      : "未找到可用结果，不代表没有相关法律；可换关键词。";
-    if (result.total > searchResults.length) message += " 目录还有未显示结果，可缩小关键词范围。";
-    if (result.omitted) message += " 已忽略无效或不安全的结果。";
+      : label("未找到可用结果，不代表没有相关法律；可换关键词。", "No results. Try a different keyword; a missing result does not establish that there is no relevant law.");
+    if (result.total > searchResults.length) message += label(" 目录还有未显示结果，可缩小关键词范围。", " More matches are available. Try a more specific keyword.");
+    if (result.omitted) message += label(" 已忽略无效或不安全的结果。", " Invalid results were skipped.");
   }
   searchStatus.textContent = SEARCH_SCOPE + " " + message;
   draw();
@@ -2195,7 +2202,7 @@ async function chooseResult(item) {
     const lawId = known?.kind === "article" ? known.law : lawOfToken(item.id);
     if (lawId) {
       const token = ++viewToken;
-      mapMessage.textContent = "正在加载命中条文的图谱…";
+      mapMessage.textContent = label("正在加载命中条文的图谱…", "Loading the matching provision in the map…");
       try {
         await ensureLaw(lawId);
         if (token !== viewToken) return;
@@ -2208,14 +2215,14 @@ async function chooseResult(item) {
           return;
         }
       } catch {
-        if (token === viewToken) mapMessage.textContent = "条文图谱加载失败；请重新选择结果，或在节点列表打开阅读页。";
+        if (token === viewToken) mapMessage.textContent = label("条文图谱加载失败；请重新选择结果，或在节点列表打开阅读页。", "The provision map could not load. Select it again or open the reader from the node list.");
         return;
       }
     }
   }
   // Cases and objects outside the graph still have a validated local reader.
   viewToken += 1;
-  location.href = item.url;
+  location.href = uiPath(item.url);
 }
 
 search.addEventListener("input", () => {
@@ -2239,7 +2246,7 @@ search.addEventListener("keydown", (event) => {
     event.stopPropagation();
     viewToken += 1;
     closeSearch();
-    searchStatus.textContent = SEARCH_SCOPE + " 建议已关闭，输入内容已保留。";
+    searchStatus.textContent = SEARCH_SCOPE + label(" 建议已关闭，输入内容已保留。", " Suggestions closed. Your input was kept.");
   } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
     event.preventDefault();
     event.stopPropagation();

@@ -1,15 +1,15 @@
 # 来源、版本与许可
 
-演示包和配套源码包只附带 `data/demo.json`，不含案例、完整法律文本或开发库。示例节选如下，来源网址及上游版本记录见文件中的 `instrument`。列出来源不代表已核实当前效力或再分发许可。
+仓库默认安装 2026-12-13 的完整法规与案例库快照，范围与文件见 [数据说明](data/README.md)。中越测试样本 `data/demo.json` 的节选如下。列出来源不代表已核实当前效力、许可或脱敏状态。
 
 | 法律 | 节选条号 | 来源 |
 | --- | --- | --- |
 | 中华人民共和国公司法 | 4、59、66、67 | [中国人大网](http://www.npc.gov.cn/npc/c2/c30834/202312/t20231229_433999.html) |
 | 越南企业法（59/2020/QH14） | 46、47、59、138、153 | [越南法律数据库](https://vbpl.vn/van-ban/chi-tiet/luat-doanh-nghiep-so-59-2020-qh14--142881) |
 
-## 开发库来源清单（不随包分发）
+## 完整库来源清单
 
-以下统计和案例表均描述开发预览库。逐部法律的机器可读记录在开发目录 `data/preview/source_manifest.json`，字段包括
+以下统计和案例表描述随包提供的快照。安装后可在 `pilot.sqlite` 的 `instrument` 和 `instrument_source` 表查找来源字段。开发环境另有 `data/preview/source_manifest.json`，字段包括
 `official_url`、`version_count`、`first_in_force`、`last_in_force`、`upstream_repo`、
 `upstream_commit`、`upstream_retrieved`、`licence`、`repealed`。它由各法目录的
 README 和沙特 `instruments.csv` 机械提取，**没有逐部对官方网站再审一遍**。
@@ -86,14 +86,13 @@ README 和沙特 `instruments.csv` 机械提取，**没有逐部对官方网站�
 | Find Case Law（The National Archives） | 英国 | 27 | 有 | 条款页本次读取为空，未核实 |
 | Bundesgerichtshof | 德国 | 8 | 有 | 条款页本次读取 403，未核实 |
 | Rechtspraak.nl | 荷兰 | 32 | 有 | 条款页本次读取 403，未核实 |
-| Singapore Law Watch | 新加坡 | 27 | 有 | 条款页本次读取 404；条款核实前不分发正文 |
-| Federal Court of Australia | 澳大利亚 | 28 | 有 | 条款本次未读 |
-| Indian Kanoon | 印度 | 32 | 有 | 条款页本次读取 403；条款核实前不分发正文 |
+| Singapore Law Watch | 新加坡 | 27 | 有 | 条款页读取 404；正文再分发权限未核实 |
+| Federal Court of Australia | 澳大利亚 | 28 | 有 | 条款未核实 |
+| Indian Kanoon | 印度 | 32 | 有 | 条款页读取 403；正文再分发权限未核实 |
 | 最高人民法院指导性案例 | 中国 | 40 | 40 有官网链接（chinese-law-corpus 整理，CC0） | 司法文书依著作权法第 5 条不适用 |
-| 裁判文书全量数据（打包下载） | 中国 | 31 | 无 | 出处和再利用许可未记录；含自然人姓名，不进入公开包 |
+| 裁判文书全量数据（打包下载） | 中国 | 31 | 无 | 出处和再利用许可未记录；可能含自然人姓名，标为不可发布 |
 
 案例表新增字段：`source_name`、`source_url`、`fetched_at`、`published_at`、
 `text_completeness`、`full_text_sha256`、`terms_note`、`publish_ok`。
 `publish_ok=1` 共 135 件。`text_completeness` 是按字符长度做的机械判断，
-不是对来源全文的核对。逐件记录在 `data/preview/cases.sqlite` 和
-`data/staging/cases_source_summary.json`。
+不是对来源全文的核对。逐件记录在安装后的 `data/cases.sqlite`。

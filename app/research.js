@@ -377,24 +377,25 @@
     }
     return { tasks, context_unknown_evidence_ids: unknown };
   }
-  function contextPairs(context) {
-    const unknown = "未知（未记录；不推断覆盖）";
+  function contextPairs(context, english = false) {
+    const label = (zh, en) => english ? en : zh;
+    const unknown = label("未知（未记录；不推断覆盖）", "Unknown (not recorded)");
     const json = value => value === null ? unknown : JSON.stringify(value);
     const scope = context.scope;
     return [
-      ["原始完整问题", context.original_question === null || context.original_question === "" ? "context unknown（原问题未记录）" : context.original_question],
-      ["公司类型（未经复核）", context.company_type || "未知（未提供）"],
-      ["查明日期（不验证历史效力）", context.research_date || "未知（未提供）"],
-      ["快照完整性", context.snapshot_kind === "incomplete" ? "不完整；检索结果及材料覆盖未知" : "页面检索结果；不表示法律任务完成"],
-      ["显式筛选（原值，空值保留）", json(context.explicit_scope)],
-      ...["requested", "resolved", "unsupported", "excluded", "conflicts"].map((key, index) => [["请求范围", "识别范围", "未支持范围", "排除范围", "范围冲突"][index], scope && own(scope, key) ? json(scope[key]) : unknown]),
-      ["范围记录（完整原值）", json(scope)],
-      ["检索结果状态（非法律结论）", context.outcome === null ? unknown : context.outcome],
-      ["页面检索说明", context.message === null ? unknown : context.message],
-      ["待补材料 / 缺口", json(context.gaps)],
-      ["完整检索材料计数（非任务完成）", json(context.material_coverage)],
-      ["逐法域库内存储覆盖（非法律适用性）", json(context.scope_coverage)],
-      ["研究维度 / 材料计数 / 缺口（完整页面原值）", json(context.overviews)]
+      [label("原始完整问题", "Original question"), context.original_question || label("context unknown（原问题未记录）", "Original question not recorded")],
+      [label("公司类型（未经复核）", "Company type (unverified)"), context.company_type || label("未知（未提供）", "Not provided")],
+      [label("查明日期（不验证历史效力）", "Research date (does not verify historical validity)"), context.research_date || label("未知（未提供）", "Not provided")],
+      [label("快照完整性", "Snapshot completeness"), context.snapshot_kind === "incomplete" ? label("不完整；检索结果及材料覆盖未知", "Incomplete; search results and coverage unknown") : label("页面检索结果；不表示法律任务完成", "Recorded search results; legal research remains unverified")],
+      [label("显式筛选（原值，空值保留）", "Explicit filters (as recorded)"), json(context.explicit_scope)],
+      ...["requested", "resolved", "unsupported", "excluded", "conflicts"].map((key, index) => [label(["请求范围", "识别范围", "未支持范围", "排除范围", "范围冲突"][index], ["Requested scope", "Recognized scope", "Unsupported scope", "Excluded scope", "Scope conflicts"][index]), scope && own(scope, key) ? json(scope[key]) : unknown]),
+      [label("范围记录（完整原值）", "Full scope record"), json(scope)],
+      [label("检索结果状态（非法律结论）", "Search outcome (not a legal conclusion)"), context.outcome === null ? unknown : context.outcome],
+      [label("页面检索说明", "Recorded search message"), context.message === null ? unknown : context.message],
+      [label("待补材料 / 缺口", "Outstanding materials and gaps"), json(context.gaps)],
+      [label("完整检索材料计数（非任务完成）", "Full search material counts"), json(context.material_coverage)],
+      [label("逐法域库内存储覆盖（非法律适用性）", "Collection coverage by jurisdiction (not legal applicability)"), json(context.scope_coverage)],
+      [label("研究维度 / 材料计数 / 缺口（完整页面原值）", "Research issues, counts, and gaps (as recorded)"), json(context.overviews)]
     ];
   }
   function exportResearch(inputs, format, origin, date = new Date()) {
@@ -423,10 +424,13 @@
 
   function initBrowser(window) {
     const document = window.document;
+    const english = document.documentElement?.lang === "en";
+    const label = (zh, en) => english ? en : zh;
+    const uiPath = path => english ? "/en" + path : path;
     const origin = window.location.origin;
     const store = createCoordinatedStore(() => window.localStorage, origin, window.navigator && window.navigator.locks);
     let busy = false;
-    const savingMessage = "保存中，请稍候；完成后可导出。";
+    const savingMessage = label("保存中，请稍候；完成后可导出。", "Saving… You can export when it finishes.");
     const cache = new WeakMap();
     let workspace = null;
     let view = null;
@@ -498,41 +502,41 @@
         workspace = target;
         workspace.classList.add("research-workspace");
         const header = el("header", "research-header sr-only");
-        const heading = el("h2", "research-title", "收藏的条文");
+        const heading = el("h2", "research-title", label("收藏的条文", "Saved provisions"));
         heading.tabIndex = -1;
         header.append(heading);
         const caution = el("details", "research-caution");
-        caution.append(el("summary", "", "关于收藏与导出"), el("p", "", "收藏仅保存在当前浏览器。导出文件包含来源坐标、原记录状态与研究条件，便于离线核对。"));
+        caution.append(el("summary", "", label("关于收藏与导出", "About saving and exporting")), el("p", "", label("收藏仅保存在当前浏览器。导出文件包含来源坐标、原记录状态与研究条件，便于离线核对。", "Saved items stay in this browser. Exports include source positions, recorded status, and research conditions for offline verification.")));
         const toolbar = el("div", "research-toolbar");
         const count = el("p", "research-count");
         count.setAttribute("data-research-count", "");
         const actions = el("div", "research-toolbar-actions");
-        const md = button("导出 Markdown 草稿", () => download("markdown"), "export-markdown");
-        const json = button("导出 JSON 草稿", () => download("json"), "export-json");
-        const clear = button("清空资料夹", () => confirm("clear", clear), "clear");
+        const md = button(label("导出 Markdown 草稿", "Export Markdown draft"), () => download("markdown"), "export-markdown");
+        const json = button(label("导出 JSON 草稿", "Export JSON draft"), () => download("json"), "export-json");
+        const clear = button(label("清空资料夹", "Clear saved materials"), () => confirm("clear", clear), "clear");
         actions.append(md, json, clear);
         toolbar.append(count, actions);
         const clearSlot = el("div", "research-clear-slot");
         const storage = el("div", "research-storage");
         const list = el("ol", "research-list");
-        list.setAttribute("aria-label", "资料夹已选证据");
+        list.setAttribute("aria-label", label("资料夹已选证据", "Saved evidence"));
         const empty = el("div", "research-empty");
-        empty.append(el("h3", "", "把有用的条文留在这里"), el("p", "", "在问题对照或原文页面点击“收藏资料”，就能在这里集中查看、回到出处和导出。"));
-        const browse = el("a", "research-link", "去找一个商事问题 →");
-        browse.href = "/workspace";
-        const library = el("a", "research-link", "浏览法规原文 →");
-        library.href = "/library";
+        empty.append(el("h3", "", label("把有用的条文留在这里", "Keep useful provisions here")), el("p", "", label("在问题对照或原文页面点击“收藏资料”，就能在这里集中查看、回到出处和导出。", "Select “Save evidence” on a comparison or source page. You can review, reopen, and export the evidence here.")));
+        const browse = el("a", "research-link", label("去找一个商事问题 →", "Browse research questions →"));
+        browse.href = uiPath("/workspace");
+        const library = el("a", "research-link", label("浏览法规原文 →", "Browse the source library →"));
+        library.href = uiPath("/library");
         empty.append(browse, library);
         workspace.append(header, toolbar, clearSlot, storage, empty, list, caution);
         view = { heading, md, json, clear, clearSlot, storage, list, empty, actions, caution };
       }
       if (!feedback) {
         feedback = el("aside", "research-feedback");
-        feedback.setAttribute("aria-label", "资料夹提示");
+        feedback.setAttribute("aria-label", label("资料夹提示", "Saved materials notifications"));
         const session = el("div", "research-session");
         session.hidden = Boolean(workspace);
-        const link = el("a", "research-link", "打开资料夹");
-        link.href = "/research";
+        const link = el("a", "research-link", label("打开资料夹", "Open saved materials"));
+        link.href = uiPath("/research");
         const count = el("span", "research-count");
         count.setAttribute("data-research-count", "");
         session.append(link, count);
@@ -560,30 +564,30 @@
       slot.replaceChildren();
       if (!state.problem && !state.warning && !state.unsaved) { restoreFocus(slot, active); return; }
       const box = el("div", "research-storage-warning");
-      box.append(el("p", "", state.problem ? state.problem.message : state.warning || "有未保存的本页选择。"));
-      if (state.problem && state.items.length) box.append(el("p", "", "当前展示上次有效或本页未保存清单；不会把损坏数据当作已选证据。可先导出。"));
+      box.append(el("p", "", state.problem ? state.problem.message : state.warning || label("有未保存的本页选择。", "This page has unsaved selections.")));
+      if (state.problem && state.items.length) box.append(el("p", "", label("当前展示上次有效或本页未保存清单；不会把损坏数据当作已选证据。可先导出。", "Only the last valid list or unsaved selections from this page are shown. Corrupt data is not treated as evidence. You can export first.")));
       const actions = el("div", "research-inline-actions");
       if (!view && state.items.length && (state.unsaved || state.warning)) {
-        box.append(el("p", "", "离开当前页（包括打开资料夹）会丢失未保存项；请先在此页下载临时清单。"));
-        actions.append(button("导出 Markdown 草稿", () => download("markdown"), "export-markdown"), button("导出 JSON 草稿", () => download("json"), "export-json"));
+        box.append(el("p", "", label("离开当前页（包括打开资料夹）会丢失未保存项；请先在此页下载临时清单。", "Leaving this page will lose unsaved items. Download the temporary list first.")));
+        actions.append(button(label("导出 Markdown 草稿", "Export Markdown draft"), () => download("markdown"), "export-markdown"), button(label("导出 JSON 草稿", "Export JSON draft"), () => download("json"), "export-json"));
       }
       const backup = store.rawBackup();
-      if (!backup.readable) box.append(el("p", "", "无法读取浏览器存储，原始本地数据不可备份；请先重新读取。"));
+      if (!backup.readable) box.append(el("p", "", label("无法读取浏览器存储，原始本地数据不可备份；请先重新读取。", "Browser storage could not be read. Reload it before backing up raw data.")));
       else if (state.problem && (state.problem.kind === "corrupt" || state.problem.kind === "version") && typeof backup.raw === "string") {
-        box.append(el("p", "", "原始文本备份未经验证，不是有效证据或草稿 JSON；不会解析为已选证据或写回浏览器。"));
-        actions.append(button("备份原始本地数据", downloadRawBackup, "storage-backup"));
+        box.append(el("p", "", label("原始文本备份未经验证，不是有效证据或草稿 JSON；不会解析为已选证据或写回浏览器。", "A raw text backup is unverified. It is not valid evidence or draft JSON and will not be restored to browser storage.")));
+        actions.append(button(label("备份原始本地数据", "Back up raw data"), downloadRawBackup, "storage-backup"));
       }
-      const retry = button(state.problem ? "重新读取" : "重试保存", async () => {
+      const retry = button(state.problem ? label("重新读取", "Reload saved materials") : label("重试保存", "Retry save"), async () => {
         const result = await operate(() => state.problem ? (store.refresh(), { ok: !store.snapshot().problem }) : store.retry());
         if (!result) return;
-        announce(result.ok && !store.snapshot().warning ? "本地证据已重新读取并保存。" : result.message || (store.snapshot().problem ? store.snapshot().problem.message : store.snapshot().warning));
+        announce(result.ok && !store.snapshot().warning ? label("本地证据已重新读取并保存。", "Local evidence was reloaded and saved.") : result.message || (store.snapshot().problem ? store.snapshot().problem.message : store.snapshot().warning));
       }, "storage-retry");
       actions.append(retry);
       if (state.problem && (state.recoverable.length || state.problem.kind === "conflict")) {
-        const recover = button("恢复有效清单（" + state.recoverable.length + " 条）", () => confirm("recover", recover), "storage-recover");
+        const recover = button(label("恢复有效清单（", "Restore valid evidence (") + state.recoverable.length + label(" 条）", " items)"), () => confirm("recover", recover), "storage-recover");
         actions.append(recover);
       }
-      const clear = button("确认清空选择…", () => confirm("clear", clear), "storage-clear");
+      const clear = button(label("确认清空选择…", "Clear selections…"), () => confirm("clear", clear), "storage-clear");
       actions.append(clear);
       box.append(actions);
       slot.append(box);
@@ -606,33 +610,33 @@
         title.dir = "auto";
         head.append(title);
         const meta = el("dl", "research-meta");
-        const pairs = [["法域 / 问题", item.jurisdiction + " / " + (item.question_id || "未关联")], ["证据 / 条文 ID", item.id + " / " + item.provision_id], ["原文坐标", "Unicode 码点 [" + item.start + ", " + item.end + ")，零基、end 不含"], ["正文 SHA-256", item.body_sha256 || "未记录"]];
+        const pairs = [[label("法域 / 问题", "Jurisdiction / Question"), item.jurisdiction + " / " + (item.question_id || label("未关联", "Not linked"))], [label("证据 / 条文 ID", "Evidence / Provision ID"), item.id + " / " + item.provision_id], [label("原文坐标", "Source positions"), label("Unicode 码点 [", "Unicode code points [") + item.start + ", " + item.end + label(")，零基、end 不含", "), zero-based, end excluded")], [label("正文 SHA-256", "Body SHA-256"), item.body_sha256 || label("未记录", "Not recorded")]];
         pairs.forEach(([label, value]) => { const dd = el("dd", "", value); dd.dir = "auto"; meta.append(el("dt", "", label), dd); });
         const contexts = el("div");
-        contexts.append(el("p", "source-note", CONTEXT_DISCLAIMER));
-        if (!(item.research_contexts || []).length) contexts.append(el("p", "source-note", "context unknown（研究上下文未知；原任务、条件与覆盖未记录）"));
+        contexts.append(el("p", "source-note", label(CONTEXT_DISCLAIMER, "Unreviewed local snapshot. The original question, conditions, and counts are retained as recorded. They do not verify legal applicability or conclusions.")));
+        if (!(item.research_contexts || []).length) contexts.append(el("p", "source-note", label("context unknown（研究上下文未知；原任务、条件与覆盖未记录）", "Research context unknown. No question, conditions, or coverage were recorded.")));
         (item.research_contexts || []).forEach((context, contextIndex) => {
-          contexts.append(el("h4", "", "原始研究任务 " + (contextIndex + 1)));
+          contexts.append(el("h4", "", label("原始研究任务 ", "Original research task ") + (contextIndex + 1)));
           const details = el("dl", "research-meta");
-          contextPairs(context).forEach(([label, value]) => { const dd = el("dd", "", value); dd.dir = "auto"; details.append(el("dt", "", label), dd); });
+          contextPairs(context, english).forEach(([label, value]) => { const dd = el("dd", "", value); dd.dir = "auto"; details.append(el("dt", "", label), dd); });
           contexts.append(details);
         });
         const quote = el("blockquote", "research-quote", item.quote);
         quote.dir = "auto";
         const actions = el("div", "research-evidence-actions");
-        const source = el("a", "research-link", "查看原文与定位");
+        const source = el("a", "research-link", label("查看原文与定位", "View source passage"));
         const target = new URL(sourceLink(item, origin), origin);
         target.searchParams.set("return", "/research");
-        source.href = target.pathname + target.search + target.hash;
-        source.setAttribute("aria-label", "研究预览原文及定位（离开已审定视图）：" + item.title);
+        source.href = uiPath(target.pathname) + target.search + target.hash;
+        source.setAttribute("aria-label", label("研究预览原文及定位（离开已审定视图）：", "Open source passage (leaves reviewed view): ") + item.title);
         source.setAttribute("data-research-focus", "source:" + item.id);
-        const remove = button("移除证据", () => confirm("remove", remove, item), "remove:" + item.id);
-        remove.setAttribute("aria-label", "移除证据：" + item.title);
+        const remove = button(label("移除证据", "Remove evidence"), () => confirm("remove", remove, item), "remove:" + item.id);
+        remove.setAttribute("aria-label", label("移除证据：", "Remove evidence: ") + item.title);
         remove.setAttribute("aria-disabled", String(Boolean(state.problem)));
         actions.append(source, remove);
         const details = el("details", "research-details");
-        details.append(el("summary", "", "资料信息与检索条件"), meta, contexts);
-        row.append(head, actions, el("h4", "research-quote-label", "原文引文"), quote, details);
+        details.append(el("summary", "", label("资料信息与检索条件", "Evidence details and search conditions")), meta, contexts);
+        row.append(head, actions, el("h4", "research-quote-label", label("原文引文", "Original quotation")), quote, details);
         view.list.append(row);
       });
       restoreFocus(view.list, active);
@@ -646,14 +650,14 @@
       const changed = signature !== renderedState || (Boolean(state.problem) && backupChanged);
       const newView = view !== renderedView;
       const selected = new Map(state.items.map(item => [item.id, item]));
-      document.querySelectorAll("[data-research-count]").forEach(node => { node.textContent = "已选 " + state.items.length + " 条" + (state.unsaved ? "（未保存）" : ""); });
+      document.querySelectorAll("[data-research-count]").forEach(node => { node.textContent = label("已选 ", "Saved: ") + state.items.length + label(" 条", " items") + (state.unsaved ? label("（未保存）", " (unsaved)") : ""); });
       document.querySelectorAll(addSelector).forEach(node => {
         const data = evidence(node);
         node.type = "button";
         node.setAttribute("aria-pressed", String(Boolean(data.item && selected.has(data.item.id))));
         node.setAttribute("aria-disabled", String(Boolean(data.error || state.problem)));
-        node.textContent = data.error ? "证据不可加入" : selected.has(data.item.id) ? (hasNewContexts(selected.get(data.item.id), data.item) ? "关联当前研究任务" : "已收藏") : "收藏资料";
-        node.title = data.error || (state.problem ? "本地数据异常，请打开资料夹恢复或清空。" : "仅存于此浏览器，不改变审核状态。");
+        node.textContent = data.error ? label("证据不可加入", "Evidence cannot be saved") : selected.has(data.item.id) ? (hasNewContexts(selected.get(data.item.id), data.item) ? label("关联当前研究任务", "Link current research task") : label("已收藏", "Saved")) : label("收藏资料", "Save evidence");
+        node.title = data.error || (state.problem ? label("本地数据异常，请打开资料夹恢复或清空。", "Local data needs attention. Open saved materials to restore or clear it.") : label("仅存于此浏览器，不改变审核状态。", "Stored only in this browser. Review status is unchanged."));
       });
       // Unchanged lifecycle refreshes keep confirmations, rows and focus intact.
       // Actual data changes (including a different damaged raw value) invalidate them.
@@ -680,7 +684,7 @@
       feedback.setAttribute("aria-busy", String(busy));
     }
     function reportOperationError(error) {
-      announce("操作失败：" + error.message + "；本页清单仍可重试或导出。");
+      announce(label("操作失败：", "Action failed: ") + error.message + label("；本页清单仍可重试或导出。", ". You can retry or export this page’s list."));
     }
     async function operate(action) {
       if (busy) return null;
@@ -693,7 +697,7 @@
         announce(savingMessage);
         return await action();
       } catch (error) {
-        return { ok: false, saved: false, message: "操作失败：" + error.message + "；请选择重试或导出本页清单。" };
+        return { ok: false, saved: false, message: label("操作失败：", "Action failed: ") + error.message + label("；请选择重试或导出本页清单。", ". Retry or export this page’s list.") };
       } finally {
         busy = false;
         sync();
@@ -719,19 +723,19 @@
       closeConfirmation(false);
       const box = el("div", "research-confirm");
       box.setAttribute("role", "group");
-      box.setAttribute("aria-label", "确认" + (type === "remove" ? "移除证据" : type === "recover" ? "恢复有效清单" : "清空资料夹"));
-      const message = type === "remove" ? "移除此证据？原文及原记录不会改变。" : type === "recover" ? "恢复 " + state.recoverable.length + " 条有效证据？无效条目及本页未保存操作将被放弃。" : "清空资料夹及损坏的本地选择？此操作不可撤销，原记录不会改变。";
+      box.setAttribute("aria-label", label("确认", "Confirm: ") + (type === "remove" ? label("移除证据", "Remove evidence") : type === "recover" ? label("恢复有效清单", "Restore valid evidence") : label("清空资料夹", "Clear saved materials")));
+      const message = type === "remove" ? label("移除此证据？原文及原记录不会改变。", "Remove this evidence? The source and original record will not change.") : type === "recover" ? label("恢复 ", "Restore ") + state.recoverable.length + label(" 条有效证据？无效条目及本页未保存操作将被放弃。", " valid items? Invalid items and unsaved changes will be discarded.") : label("清空资料夹及损坏的本地选择？此操作不可撤销，原记录不会改变。", "Clear saved materials and corrupt local data? This cannot be undone. Source records will not change.");
       const description = el("p", "", message);
       description.id = "research-confirm-" + (++sequence);
       box.setAttribute("aria-describedby", description.id);
       const actions = el("div", "research-inline-actions");
-      const accept = button(type === "remove" ? "确认移除" : type === "recover" ? "确认恢复" : "确认清空", async () => {
+      const accept = button(type === "remove" ? label("确认移除", "Remove") : type === "recover" ? label("确认恢复", "Restore") : label("确认清空", "Clear"), async () => {
         if (busy) return;
         // The state was checked when opening; sync() cancels on tab changes.
         closeConfirmation(true);
         const result = await operate(() => type === "remove" ? store.remove(item.id) : type === "recover" ? store.recover() : store.clear());
         if (!result) return;
-        if (result.ok) announce((type === "remove" ? "证据已移除。" : type === "recover" ? "有效证据已恢复。" : "资料夹已清空。") + (result.saved ? "" : "未写入浏览器；离开前请导出或重试保存。"));
+        if (result.ok) announce((type === "remove" ? label("证据已移除。", "Evidence removed.") : type === "recover" ? label("有效证据已恢复。", "Valid evidence restored.") : label("资料夹已清空。", "Saved materials cleared.")) + (result.saved ? "" : label("未写入浏览器；离开前请导出或重试保存。", " Not saved to browser storage. Export or retry before leaving.")));
         else announce(result.message);
         if (type === "clear" && view) view.heading.focus();
         else if (!trigger.isConnected && view) {
@@ -739,7 +743,7 @@
           (remove || view.heading).focus();
         } else if (!trigger.isConnected && feedback) feedback.querySelector("a").focus();
       });
-      const cancel = button("取消", () => closeConfirmation(true));
+      const cancel = button(label("取消", "Cancel"), () => closeConfirmation(true));
       actions.append(accept, cancel);
       box.append(description, actions);
       if (view && type === "clear" && trigger === view.clear) view.clearSlot.append(box);
@@ -761,13 +765,13 @@
       try {
         const content = exportResearch(store.snapshot().items, format, origin);
         localDownload(content, format === "json" ? "application/json;charset=utf-8" : "text/markdown;charset=utf-8", "law-graph-research-draft-", format === "json" ? ".json" : ".md");
-        announce("已发起本地草稿下载，请检查浏览器下载记录；未上传数据。");
-      } catch (error) { announce("导出失败：" + error.message + " 选择仍保留，请重试。"); }
+        announce(label("已发起本地草稿下载，请检查浏览器下载记录；未上传数据。", "Draft download started. No data was uploaded."));
+      } catch (error) { announce(label("导出失败：", "Export failed: ") + error.message + label(" 选择仍保留，请重试。", " Your selections are still available. Try again.")); }
     }
     function downloadRawBackup() {
       if (busy) return;
       const backup = store.rawBackup();
-      if (!backup.readable || typeof backup.raw !== "string") { announce("原始本地数据不可备份；请先重新读取浏览器存储。"); return; }
+      if (!backup.readable || typeof backup.raw !== "string") { announce(label("原始本地数据不可备份；请先重新读取浏览器存储。", "Raw data could not be backed up. Reload browser storage first.")); return; }
       try {
         let content = backup.raw;
         let type = "text/plain;charset=utf-8";
@@ -784,8 +788,8 @@
           type = "text/plain;charset=utf-16le";
         }
         localDownload(content, type, "law-graph-research-raw-local-data-", ".txt");
-        announce("已发起原始本地数据文本备份，请检查下载记录；不是有效证据或草稿 JSON，未解析或写回。");
-      } catch (error) { announce("原始数据备份失败：" + error.message + " 本地数据未修改。"); }
+        announce(label("已发起原始本地数据文本备份，请检查下载记录；不是有效证据或草稿 JSON，未解析或写回。", "Raw data backup started. It was not parsed or saved back to storage and is not valid evidence or draft JSON."));
+      } catch (error) { announce(label("原始数据备份失败：", "Raw data backup failed: ") + error.message + label(" 本地数据未修改。", " Local data was not changed.")); }
     }
     document.addEventListener("click", event => { addFromClick(event).catch(reportOperationError); });
     async function addFromClick(event) {
@@ -794,17 +798,17 @@
       event.preventDefault();
       if (busy) return;
       const data = evidence(target);
-      if (data.error) { announce("无法加入证据：" + data.error, target); return; }
+      if (data.error) { announce(label("无法加入证据：", "Could not save evidence: ") + data.error, target); return; }
       // Read-only toggle decision; add() re-reads inside the exclusive lock.
       store.refresh();
       sync();
       const state = store.snapshot();
-      if (state.problem) { announce(state.problem.message + " 请打开资料夹处理。", target); return; }
+      if (state.problem) { announce(state.problem.message + label(" 请打开资料夹处理。", " Open saved materials to resolve this."), target); return; }
       const existing = state.items.find(item => item.id === data.item.id);
       if (existing && !hasNewContexts(existing, data.item)) { confirm("remove", target, data.item); return; }
       const result = await operate(() => store.add(data.item));
       if (!result) return;
-      announce(result.ok ? (result.duplicate ? "证据已在资料夹中，未重复加入。" : result.contextAdded ? "已关联当前研究任务；保留首次引文与审核状态。" : "证据已加入资料夹，当前 " + store.snapshot().items.length + " 条。") + (result.saved ? "" : "未写入浏览器，离开前请导出。") : "无法加入证据：" + result.message, target);
+      announce(result.ok ? (result.duplicate ? label("证据已在资料夹中，未重复加入。", "This evidence is already saved.") : result.contextAdded ? label("已关联当前研究任务；保留首次引文与审核状态。", "Research task linked. The first quotation and recorded review status were preserved.") : label("证据已加入资料夹，当前 ", "Evidence saved. Total: ") + store.snapshot().items.length + label(" 条。", " items.")) + (result.saved ? "" : label("未写入浏览器，离开前请导出。", " Not written to browser storage. Export before leaving.")) : label("无法加入证据：", "Could not save evidence: ") + result.message, target);
     }
     document.addEventListener("keydown", event => { if (event.key === "Escape" && confirmation) { event.preventDefault(); closeConfirmation(true); } });
     function reload(message) { store.refresh(); sync(); announce(store.snapshot().problem ? store.snapshot().problem.message : store.snapshot().warning || message); }
@@ -814,7 +818,7 @@
       store.refresh();
       sync();
       const state = store.snapshot();
-      announce(state.problem ? state.problem.message : state.warning || "资料夹已从其他页面同步，共 " + state.items.length + " 条。");
+      announce(state.problem ? state.problem.message : state.warning || label("资料夹已从其他页面同步，共 ", "Synced from another page. Total: ") + state.items.length + label(" 条。", " items."));
     });
     window.addEventListener("pageshow", () => reload(""));
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") reload(""); });
@@ -827,7 +831,7 @@
     sync();
     const initial = store.snapshot();
     if (initial.problem || initial.warning) announce(initial.problem ? initial.problem.message : initial.warning);
-    return { refresh: () => reload("资料夹已重新读取。") };
+    return { refresh: () => reload(label("资料夹已重新读取。", "Saved materials reloaded.")) };
   }
 
   const api = Object.freeze({ SCHEMA_VERSION, STORAGE_KEY, LIMITS, DISCLAIMER, CONTEXT_DISCLAIMER, validateContext, parseContext, validateEvidence, parseEvidence, parseStorage, createStore, createCoordinatedStore, sourceLink, exportResearch });
